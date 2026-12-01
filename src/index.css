@@ -463,13 +463,13 @@ textarea {
   color: #fff !important;
 }
 
-#practice .practice-sidebar button[aria-current="page"] {
+#practice .practice-sidebar button[aria-current="location"] {
   color: #fff !important;
   background: #163a63 !important;
   box-shadow: none;
 }
 
-#practice .practice-sidebar button[aria-current="page"] span {
+#practice .practice-sidebar button[aria-current="location"] span {
   color: #fff !important;
 }
 

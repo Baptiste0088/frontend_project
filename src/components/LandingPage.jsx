@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
-import { getTradeLanguages, loadPublishedLanguage } from '../lib/publishedLessons';
+import { getTradeLanguages, lessonHeadingSelector, loadPublishedLanguage } from '../lib/publishedLessons';
 import { practiceUrl, wordActivities, wordChapterId, wordPracticeNumber } from '../lib/wordPractice';
 
 const prepareProfileImage = (file) => new Promise((resolve, reject) => {
@@ -496,7 +496,8 @@ export default function LandingPage() {
   const [packagePages, setPackagePages] = useState({});
   const [selectedPackageLanguage, setSelectedPackageLanguage] = useState('');
   const [expandedChapter, setExpandedChapter] = useState('');
-  const [selectedPackagePage, setSelectedPackagePage] = useState('');
+  const [pageSelection, setPageSelection] = useState({ pageId: '' });
+  const selectedPackagePage = pageSelection.pageId;
   const publishedPageRef = useRef(null);
   const [packageLoading, setPackageLoading] = useState(true);
   const [packageError, setPackageError] = useState('');
@@ -552,6 +553,15 @@ export default function LandingPage() {
   const previousPackagePage = activePackagePageIndex > 0 ? publishedLessonPages[activePackagePageIndex - 1] : null;
   const nextPackagePage = activePackagePageIndex >= 0 && activePackagePageIndex < publishedLessonPages.length - 1 ? publishedLessonPages[activePackagePageIndex + 1] : null;
 
+  useLayoutEffect(() => {
+    const stage = publishedPageRef.current;
+    if (!pageSelection.scroll || !stage) return;
+    const heading = pageSelection.headingIndex != null
+      ? stage.querySelectorAll(`.chapter-rich-text :is(${lessonHeadingSelector})`)[pageSelection.headingIndex]
+      : null;
+    (heading || stage).scrollIntoView({ block: 'start' });
+  }, [pageSelection]);
+
   useEffect(() => {
     if (enrollment) return;
     let cancelled = false;
@@ -583,7 +593,7 @@ export default function LandingPage() {
           const page = pages.find(item => item.id === target.get('page')) || pages[0];
           setSelectedPackageLanguage(group?.languageId || '');
           setExpandedChapter(page?.chapter_id || group?.chapters[0]?.id || '');
-          setSelectedPackagePage(page?.id || '');
+          setPageSelection({ pageId: page?.id || '' });
         }
       })
       .catch((requestError) => { if (!cancelled) setPackageError(requestError.message); })
@@ -610,14 +620,13 @@ export default function LandingPage() {
     const firstPage = chapters.flatMap((chapter) => packagePages[chapter.id] || [])[0];
     setSelectedPackageLanguage(languageId);
     setExpandedChapter(firstPage?.chapter_id || '');
-    setSelectedPackagePage(firstPage?.id || '');
+    setPageSelection({ pageId: firstPage?.id || '' });
   };
 
-  const selectPublishedPage = (page) => {
-    setSelectedPackagePage(page.id);
+  const selectPublishedPage = (page, headingIndex) => {
+    setPageSelection({ pageId: page.id, headingIndex, scroll: true });
     setExpandedChapter(page.chapter_id);
     setShowMobileSidebar(false);
-    publishedPageRef.current?.scrollIntoView({ block: 'start' });
   };
 
   const openCodeRunner = (block) => {
@@ -787,8 +796,7 @@ export default function LandingPage() {
               {enrollment && !packageLoading && packageLanguages.length > 0 && selectedLanguageChapters.length === 0 && <p className="px-3 py-4 text-slate-500">No chapters have been added to this language yet.</p>}
               {enrollment && selectedLanguageChapters.map((chapter) => {
                 const publishedPages = packagePages[chapter.id] || [];
-                const headingPages = publishedPages.filter(page => page.heading);
-                const hasHeadings = headingPages.length > 0;
+                const hasHeadings = publishedPages.some(page => page.headings.length > 0);
                 const expanded = hasHeadings && expandedChapter === chapter.id;
                 return (
                   <div key={chapter.id} className={`border-b text-[13px] leading-[1.4] font-normal ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
@@ -799,21 +807,21 @@ export default function LandingPage() {
                         if (hasHeadings) setExpandedChapter(expanded ? '' : chapter.id);
                         else selectPublishedPage(publishedPages[0]);
                       }}
-                      className={`flex min-h-11 w-full items-baseline gap-2 px-3 py-2 text-left transition disabled:pointer-events-none md:min-h-9 ${darkMode ? 'text-white hover:bg-slate-800' : 'text-[#082f55] hover:bg-slate-100'}`}
+                      className={`flex min-h-11 w-full items-baseline gap-2 px-3 py-2 text-left font-bold transition disabled:pointer-events-none md:min-h-9 ${darkMode ? 'text-white hover:bg-slate-800' : 'text-[#082f55] hover:bg-slate-100'}`}
                       aria-expanded={hasHeadings ? expanded : undefined}
                     >
                       <span className="min-w-0 flex-1 wrap-anywhere">{chapter.name}</span>
                       {hasHeadings && <span className="shrink-0" aria-hidden="true">{expanded ? '▾' : '▸'}</span>}
                     </button>
                     {expanded && <div className={darkMode ? 'bg-slate-950' : 'bg-white'}>
-                      {headingPages.map(page => (
-                        <button type="button" key={page.id} onClick={() => selectPublishedPage(page)}
-                          aria-current={selectedPackagePage === page.id ? 'page' : undefined}
-                          className={`flex w-full items-baseline gap-2 border-t px-8 py-2.5 text-left ${darkMode ? 'border-slate-800 text-slate-300 hover:bg-slate-800' : 'border-slate-100 text-slate-700 hover:bg-slate-100'}`}>
+                      {publishedPages.map(page => page.headings.map(heading => (
+                        <button type="button" key={`${page.id}-${heading.index}`} onClick={() => selectPublishedPage(page, heading.index)}
+                          aria-current={selectedPackagePage === page.id && heading.index === (pageSelection.headingIndex ?? page.headings[0].index) ? 'location' : undefined}
+                          className={`flex w-full items-baseline gap-2 border-t py-2.5 pr-4 text-left ${heading.tag === 'h3' ? 'pl-10' : 'pl-6'} ${darkMode ? 'border-slate-800 text-slate-300 hover:bg-slate-800' : 'border-slate-100 text-slate-700 hover:bg-slate-100'}`}>
                           <span className="shrink-0" aria-hidden="true">›</span>
-                          <span className="min-w-0 wrap-anywhere">{page.heading}</span>
+                          <span className="min-w-0 wrap-anywhere">{heading.text}</span>
                         </button>
-                      ))}
+                      )))}
                     </div>}
                   </div>
                 );

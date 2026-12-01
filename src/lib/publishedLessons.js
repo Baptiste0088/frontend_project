@@ -19,22 +19,26 @@ function compareChapterCreation(a, b) {
   return a.created_at < b.created_at ? -1 : 1;
 }
 
-function publishedPageHeading(page) {
-  const headings = (page.published_blocks || []).flatMap((block) => {
+export const lessonHeadingSelector = 'h1, h2, h3, h4, h5, h6';
+
+function withPublishedHeadings(page) {
+  const elements = (page.published_blocks || []).flatMap((block) => {
     if (block.type !== 'rich_text' || !block.content) return [];
     const documentNode = new DOMParser().parseFromString(block.content, 'text/html');
-    return [...documentNode.querySelectorAll('h1, h2, h3, h4, h5, h6')]
-      .map((heading) => heading.textContent.trim())
-      .filter(Boolean);
+    return [...documentNode.body.querySelectorAll(lessonHeadingSelector)];
   });
-  return headings[0] || '';
+  const headings = elements
+    .map((element, index) => ({ index, tag: element.localName, text: element.textContent.trim() }))
+    .filter(heading => heading.text)
+    .filter((heading, position) => position === 0 || heading.tag === 'h2' || heading.tag === 'h3');
+  return { ...page, heading: headings[0]?.text || '', headings };
 }
 
 export async function loadPublishedLanguage(language, signal) {
   const chapters = (await getList(`/api/languages/${encodeURIComponent(language.id)}/chapters`, 'chapters', signal)).sort(compareChapterCreation);
   const pageEntries = await Promise.all(chapters.map(async chapter => {
     const pages = await getList(`/api/chapters/${encodeURIComponent(chapter.id)}/pages`, 'pages', signal);
-    return [chapter.id, pages.filter(page => page.is_published).map(page => ({ ...page, heading: publishedPageHeading(page) }))];
+    return [chapter.id, pages.filter(page => page.is_published).map(withPublishedHeadings)];
   }));
   return { languageId: language.id, chapters, pageEntries };
 }
