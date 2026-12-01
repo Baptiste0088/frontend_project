@@ -93,13 +93,20 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
   const [status, setStatus] = useState('opening');
   const [message, setMessage] = useState('');
   const [grade, setGrade] = useState(null);
+  const [questionOpen, setQuestionOpen] = useState(false);
   const [draft] = useState(previousDraft);
+  const questionToggle = useRef(null);
+  const results = useRef(null);
   const stage = useRef(null);
   const fileInput = useRef(null);
   const session = useRef(null);
   const dirty = useRef(false);
   const exportAction = useRef(null);
   const saveTimer = useRef(null);
+
+  useEffect(() => {
+    if (assignment && grade) results.current?.scrollIntoView({ block: 'nearest' });
+  }, [assignment, grade]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,6 +135,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
             : (await import('../lib/studentMarks')).gradeMarksExercise(data.buffer);
           if (signal.aborted) return;
           setGrade(result);
+          if (assignment) setQuestionOpen(true);
           setMessage('');
           if (action === 'continue' && result.length && result.every(item => item.correct)) {
             try {
@@ -274,9 +282,27 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
     }
   }
 
-  return <main className="office-practice" aria-label="ONLYOFFICE practice space">
+  const markingResults = grade && <section ref={results} className="office-grade" aria-label="Marking results" aria-live="polite" aria-atomic="true">
+    <strong>{grade.every(row => row.correct) ? 'Practice complete' : 'Check result'} · {grade.filter(row => row.correct).length}/{grade.length}</strong>
+    <ul>{grade.map((row, index) => <li key={index} className={row.correct ? 'correct' : 'retry'}>
+      <b>{row.name}</b> · {row.feedback}
+    </li>)}</ul>
+  </section>;
+
+  function closeQuestion() {
+    setQuestionOpen(false);
+    questionToggle.current?.focus();
+  }
+
+  return <main className="office-practice" aria-label="ONLYOFFICE practice space" onKeyDown={event => {
+    if (event.key === 'Escape' && questionOpen && questionToggle.current?.offsetWidth) closeQuestion();
+  }}>
     <header>
       <a href="/" className="office-academy">Global Coding Academy</a>
+      {assignment && <button ref={questionToggle} type="button" className="office-question-toggle" aria-controls="practice-question"
+        aria-expanded={questionOpen} onClick={() => setQuestionOpen(open => !open)}>
+        {questionOpen ? 'Close question' : 'Practice question'}
+      </button>}
       <select aria-label="Practice file" value={practice.id} disabled={!!assignment || status === 'saving'}
         onChange={event => changeFile(exercises.find(item => item.id === event.target.value))}>
         <optgroup label="New file">{exercises.slice(0, 3).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>
@@ -300,20 +326,22 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
       <span role="status">{status === 'opening' ? 'Opening ONLYOFFICE…' : message}</span>
       {status === 'error' && <button type="button" onClick={() => changeFile(practice)}>Retry</button>}
     </header>
-    {assignment && <details className="office-instructions" open>
-      <summary>{assignment.label}</summary>
-      {assignment.block.instructions && <p>{assignment.block.instructions}</p>}
-      {assignment.block.checks?.length ? <ul>{assignment.block.checks.map((check, index) =>
-        <li key={index}>{describeWordCheck(check)}</li>)}</ul>
-        : <p>Your teacher has not published marking requirements for this practice yet. <a href={assignment.pageUrl}>Back to lesson</a></p>}
-    </details>}
     {standaloneHint && practice.id === initial.id && <p className="office-instructions">{standaloneHint} <a href="/">Open lessons</a></p>}
-    {grade && <section className="office-grade" aria-label="Marking results" aria-live="polite" aria-atomic="true">
-      <strong>{grade.every(row => row.correct) ? 'Practice complete' : 'Check result'} · {grade.filter(row => row.correct).length}/{grade.length}</strong>
-      <ul>{grade.map((row, index) => <li key={index} className={row.correct ? 'correct' : 'retry'}>
-        <b>{row.name}</b> · {row.feedback}
-      </li>)}</ul>
-    </section>}
-    <section className="office-stage" aria-label="Office editor" inert={status === 'saving'} ref={stage} />
+    {!assignment && markingResults}
+    <div className="office-workspace" data-question-open={questionOpen}>
+      {assignment && <>
+        <aside id="practice-question" className="office-question" aria-labelledby="practice-question-title" tabIndex={0}>
+          <h2 id="practice-question-title">Practice question</h2>
+          <p className="office-question-lesson">{assignment.label}</p>
+          {assignment.block.instructions && <p className="office-question-text">{assignment.block.instructions}</p>}
+          {grade ? markingResults : assignment.block.checks?.length ? <>
+            <h3>Marking requirements</h3>
+            <ul>{assignment.block.checks.map((check, index) => <li key={index}>{describeWordCheck(check)}</li>)}</ul>
+          </> : <p>Your teacher has not published marking requirements for this practice yet. <a href={assignment.pageUrl}>Back to lesson</a></p>}
+        </aside>
+        {questionOpen && <button type="button" className="office-question-backdrop" tabIndex={-1} aria-label="Close practice question" onClick={closeQuestion} />}
+      </>}
+      <section className="office-stage" aria-label="Office editor" inert={status === 'saving'} ref={stage} />
+    </div>
   </main>;
 }
