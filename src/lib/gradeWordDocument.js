@@ -60,9 +60,14 @@ function readParagraphs(buffer) {
   });
 }
 
-export function gradeWordDocument(buffer, checks) {
+export function gradeWordDocument(buffer, checks, evidence) {
   const paragraphs = readParagraphs(buffer);
   return checks.map(check => {
+    if (check.type === 'action' || check.type === 'save_as') {
+      const correct = check.type === 'action' ? !!evidence?.actions.has(check.action) : evidence?.savedName === check.filename;
+      return { name: describeWordCheck(check), correct, feedback: correct ? 'Complete' :
+        check.type === 'action' ? 'Try this in the editor, then check again.' : 'Use Save as to download the document with the required filename.' };
+    }
     const words = check.text.trim().split(/\s+/).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const pattern = new RegExp(words.join('\\s+'), 'g');
     let found = false;

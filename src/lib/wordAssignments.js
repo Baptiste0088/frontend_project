@@ -1,6 +1,9 @@
 import { getTradeLanguages, loadPublishedLanguage, lessonUrl } from './publishedLessons';
+import { wordActionLabel } from './wordInterface';
 
 export function describeWordCheck(check) {
+  if (check.type === 'action') return wordActionLabel(check.action);
+  if (check.type === 'save_as') return `Save as ${check.filename}`;
   return [`“${check.text}”`, check.bold && 'bold', check.size && `${check.size} pt`, check.color].filter(Boolean).join(' · ');
 }
 

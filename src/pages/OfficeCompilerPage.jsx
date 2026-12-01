@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { cleanDocument } from '../lib/wordDocument';
 import { describeWordCheck, getWordAssignments } from '../lib/wordAssignments';
 import { checkedWordFile } from '../lib/checkedWordFiles';
+import { observeWordControls, validWordFilename } from '../lib/wordInterface';
 import './office-practice.css';
 
 const runtime = '/compiler/runtime/9.3.0.133-24e34b4f401d86dfb31def637358e2fa/vendor';
@@ -93,6 +94,10 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
   const [status, setStatus] = useState('opening');
   const [message, setMessage] = useState('');
   const [grade, setGrade] = useState(null);
+  const [filename, setFilename] = useState('Untitled.docx');
+  const needsFilename = assignment?.block.checks?.some(check => check.type === 'save_as');
+  const needsBlank = assignment?.block.checks?.some(check => check.action === 'blank_document');
+  const usesEditorControls = assignment?.block.checks?.some(check => check.type === 'action' && !['open_editor', 'blank_document'].includes(check.action));
   const [questionOpen, setQuestionOpen] = useState(false);
   const [draft] = useState(previousDraft);
   const questionToggle = useRef(null);
@@ -117,6 +122,8 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
     host.replaceChildren(mount);
     let editor;
     let fileUrl;
+    const evidence = { actions: new Set(), savedName: '' };
+    const record = action => { evidence.actions.add(action); };
     const openingTimer = setTimeout(() => {
       setStatus('error');
       setMessage('The editor is taking longer to open. You can retry or choose another file.');
@@ -131,7 +138,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
       if (action === 'submit' || action === 'continue') {
         try {
           const result = assignment
-            ? (await import('../lib/gradeWordDocument')).gradeWordDocument(data.buffer, assignment.block.checks)
+            ? (await import('../lib/gradeWordDocument')).gradeWordDocument(data.buffer, assignment.block.checks, evidence)
             : (await import('../lib/studentMarks')).gradeMarksExercise(data.buffer);
           if (signal.aborted) return;
           setGrade(result);
@@ -140,9 +147,9 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
           if (action === 'continue' && result.length && result.every(item => item.correct)) {
             try {
               if (!fileKey) throw new Error('No learner storage key');
-              await checkedWordFile(fileKey, new Blob([data.buffer]));
+              await checkedWordFile(fileKey, { file: new Blob([data.buffer]), actions: [...evidence.actions], savedName: evidence.savedName });
             } catch {
-              downloadBuffer(data.buffer, practice.title + '.docx');
+              downloadBuffer(data.buffer, evidence.savedName || practice.title + '.docx');
             }
             if (signal.aborted) return;
             dirty.current = false;
@@ -158,11 +165,13 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
         setStatus('ready');
         return;
       }
-      downloadBuffer(data.buffer, data.fileName || practice.title + '.' + practice.ext);
+      const name = action?.filename || data.fileName || practice.title + '.' + practice.ext;
+      downloadBuffer(data.buffer, name);
+      if (assignment) { evidence.savedName = name; setGrade(null); }
       exportAction.current = null;
       dirty.current = false;
       setStatus('ready');
-      setMessage('Copy downloaded');
+      setMessage(`Downloaded ${name}`);
     };
     const leave = event => {
       if (dirty.current) { event.preventDefault(); event.returnValue = ''; }
@@ -173,7 +182,14 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
       try {
         const api = await loadEditor();
         if (signal.aborted) return;
-        let file = practice.file || await checkedWordFile(fileKey).catch(() => null);
+        const stored = !practice.startBlank && await checkedWordFile(fileKey).catch(() => null);
+        if (signal.aborted) return;
+        let file = practice.file || (stored instanceof Blob ? stored : stored?.file);
+        if (stored?.file) {
+          evidence.actions = new Set(stored.actions);
+          evidence.savedName = stored.savedName || '';
+        }
+        setFilename(evidence.savedName || 'Untitled.docx');
         if (practice.id === marksExercise.id) {
           const { createMarksExercise } = await import('../lib/studentMarks');
           file = await createMarksExercise();
@@ -190,7 +206,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
           // This browser build includes local file conversion in its full editor on all screen sizes.
           type: 'desktop',
           documentType: practice.kind,
-          document: { fileType: practice.ext, title: practice.file?.name || practice.title + '.' + practice.ext,
+          document: { fileType: practice.ext, title: practice.file?.name || evidence.savedName || practice.title + '.' + practice.ext,
             url: fileUrl, key: mount.id, permissions: { edit: true, download: true, print: true } },
           editorConfig: { mode: 'edit', lang: 'en', user: { id: 'practice', name: 'Learner' },
             customization: { autosave: false } },
@@ -200,6 +216,11 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
               if (signal.aborted) return;
               clearTimeout(openingTimer);
               if (frame()) frame().OO_FILE_STREAM_ONLY = true;
+              if (assignment?.block.checks?.some(check => check.type === 'action')) {
+                record('open_editor');
+                if (practice.startBlank) record('blank_document');
+                observeWordControls(frame().document, record, signal);
+              }
               setMessage('');
               setStatus('ready');
             },
@@ -267,18 +288,19 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
     try {
       exportAction.current = action;
       setStatus('saving');
-      setMessage(action === 'download' ? 'Preparing download…' : 'Checking your document…');
+      const download = action === 'download' || !!action?.filename;
+      setMessage(download ? 'Preparing download…' : 'Checking your document…');
       saveTimer.current = setTimeout(() => {
         exportAction.current = null;
         setStatus('ready');
-        setMessage(action === 'download' ? 'The download has not finished. Your file is still open.' : 'The check timed out. Please try again.');
+        setMessage(download ? 'The download has not finished. Your file is still open.' : 'The check timed out. Please try again.');
       }, 60000);
       session.current.downloadAs(practice.ext);
     } catch {
       clearTimeout(saveTimer.current);
       exportAction.current = null;
       setStatus('ready');
-      setMessage(action === 'download' ? 'Download failed. Please try again.' : 'Checking failed. Please try again.');
+      setMessage(action === 'download' || action?.filename ? 'Download failed. Please try again.' : 'Checking failed. Please try again.');
     }
   }
 
@@ -311,7 +333,16 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
       </select>
       <input type="file" accept=".docx,.xlsx,.pptx" hidden ref={fileInput} onChange={openLocal} />
       {!assignment && <button type="button" disabled={status === 'saving'} onClick={() => fileInput.current.click()}>Open file</button>}
-      <button type="button" disabled={status !== 'ready'} onClick={() => exportFile('download')}>Download copy</button>
+      {needsBlank && <button type="button" disabled={status !== 'ready'} onClick={() => changeFile({ ...exercises[0], startBlank: true })}>New blank document</button>}
+      {needsFilename ? <form className="office-save-as" onSubmit={event => {
+        event.preventDefault();
+        const name = filename.trim();
+        if (!validWordFilename(name)) { setMessage('Enter a valid filename ending in .docx.'); return; }
+        exportFile({ filename: name });
+      }}>
+        <label>Filename <input value={filename} onChange={e => setFilename(e.target.value)} maxLength={150} disabled={status !== 'ready'} /></label>
+        <button disabled={status !== 'ready'}>Save as</button>
+      </form> : <button type="button" disabled={status !== 'ready'} onClick={() => exportFile('download')}>Download copy</button>}
       {!assignment && practice.id === 'document' && <button type="button" disabled={status === 'saving'}
         onClick={() => changeFile(marksExercise)}>Try student marks</button>}
       {practice.id === marksExercise.id && <button className="office-submit" type="button" disabled={status !== 'ready'}
@@ -341,7 +372,13 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
         </aside>
         {questionOpen && <button type="button" className="office-question-backdrop" tabIndex={-1} aria-label="Close practice question" onClick={closeQuestion} />}
       </>}
-      <section className="office-stage" aria-label="Office editor" inert={status === 'saving'} ref={stage} />
+      <div className="office-editor-pane">
+        <section className={`office-stage${usesEditorControls ? ' office-interface-stage' : ''}`} aria-label="Office editor" inert={status === 'saving'} ref={stage} />
+        {usesEditorControls && <div className="office-pan" role="group" aria-label="Scroll the Word editor horizontally">
+          <button type="button" onClick={() => stage.current.scrollBy({ left: -stage.current.clientWidth * .8 })}>← Scroll left</button>
+          <button type="button" onClick={() => stage.current.scrollBy({ left: stage.current.clientWidth * .8 })}>Scroll right →</button>
+        </div>}
+      </div>
     </div>
   </main>;
 }
