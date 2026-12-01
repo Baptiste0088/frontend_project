@@ -71,23 +71,67 @@ textarea {
   color: #000 !important;
 }
 
-#practice .chapter-rich-text {
-  font-family: inherit;
-  font-size: inherit;
-  font-style: inherit;
-  font-weight: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
+.lesson-stage {
+  padding: 28px max(20px, calc((100% - 816px) / 2));
+  background: #e8edf3;
 }
 
-#practice .chapter-rich-text ul {
-  list-style: disc;
-  padding-left: 1.5rem;
+.lesson-paper {
+  width: 100%;
+  max-width: 816px;
+  min-height: 1056px;
+  margin: 0 auto;
+  padding: 76px 84px;
+  color: #172033;
+  background: #fff;
+  box-shadow: 0 3px 18px rgb(15 35 55 / 18%);
+  font-family: Arial, sans-serif;
+  font-size: 16px;
+  overflow-wrap: anywhere;
 }
 
-#practice .chapter-rich-text ol {
-  list-style: decimal;
-  padding-left: 1.5rem;
+.lesson-page-navigation { max-width: 816px; margin: 20px auto 0; }
+.lesson-page-navigation button { min-width: 0; overflow-wrap: anywhere; }
+
+.chapter-rich-text {
+  min-height: 54px;
+  margin: 0 -24px 12px;
+  padding: 8px 24px;
+  border: 1px solid transparent;
+  overflow-x: auto;
+}
+
+.chapter-rich-text p { margin: 0 0 1em; }
+.chapter-rich-text :where(ul, ol) { margin-block: 1em; padding-left: 28px; }
+.chapter-rich-text :where(li) > :where(ul, ol) { margin-block: 0; }
+.chapter-rich-text ul { list-style-type: disc; }
+.chapter-rich-text ol { list-style-type: decimal; }
+.chapter-rich-text blockquote { margin: 1em 40px; }
+.chapter-rich-text a[href] { color: revert; text-decoration: revert; }
+
+#practice .chapter-rich-text :where(h1, h2, h3) {
+  margin: 0 0 .6em;
+  font-weight: bold;
+}
+
+#practice .chapter-rich-text h1 { font-size: 2em; }
+#practice .chapter-rich-text h2 { font-size: 1.55em; }
+#practice .chapter-rich-text h3 { font-size: 1.25em; }
+
+.lesson-activity, .lesson-code { margin: 22px 0; }
+.lesson-activity { padding: 16px; border: 1px solid #cad8d2; border-radius: 8px; background: #f6faf8; }
+.lesson-code { overflow: hidden; border: 1px solid #26384b; border-radius: 10px; color: #e6edf3; background: #101923; box-shadow: 0 5px 16px rgb(15 25 35 / 16%); }
+.lesson-code pre { overflow-x: auto; padding: 16px; font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 4; }
+.lesson-paper > iframe { margin: 22px 0; }
+
+@media (prefers-color-scheme: dark) {
+  .lesson-stage { background: #0f1a2a; }
+}
+
+@media (max-width: 760px) {
+  .lesson-stage { padding: 14px 0; }
+  .lesson-paper { min-height: 720px; padding: 38px 28px; box-shadow: 0 2px 12px rgb(15 35 55 / 15%); }
+  .lesson-page-navigation { padding-inline: 12px; }
 }
 
 #practice .lesson-content .lesson-navigation button:not(:disabled) {
@@ -329,7 +373,7 @@ textarea {
     justify-content: flex-end;
   }
 
-  #practice .lesson-content:not(.guest-lesson-content) {
+  #practice .lesson-content:not(.guest-lesson-content, .published-lesson) {
     padding: 16px;
   }
 }

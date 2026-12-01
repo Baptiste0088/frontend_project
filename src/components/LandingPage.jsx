@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
@@ -182,6 +182,30 @@ function curriculumTradeKey(enrollment) {
   if (value.includes('nit') || value.includes('network')) return 'NIT';
   if (value.includes('mmp') || value.includes('multimedia')) return 'MMP';
   return 'ALL';
+}
+
+const officeBlockNames = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint' };
+
+function PracticeBlock({ block }) {
+  const app = officeBlockNames[block.type];
+  return <section className="lesson-activity">
+    <h3 className="font-bold text-[#155739]">{app ? `${app} practice` : 'Practice'}</h3>
+    {block.instructions && <p className="mt-2 whitespace-pre-wrap">{block.instructions}</p>}
+    {app ? (
+      <a className="mt-3 inline-block rounded bg-[#082f55] px-4 py-2 font-bold text-white" target="_blank" rel="noopener noreferrer"
+        href={`/compiler/?${new URLSearchParams({ app: block.type, template: block.template })}`}>Open {app} practice ↗</a>
+    ) : (
+      <>
+        <label className="mt-3 block text-sm font-semibold">Your practice notes
+          <textarea rows={3} className="mt-1 block w-full rounded border border-slate-300 p-2 font-normal" />
+        </label>
+        {block.answer && <details className="mt-3">
+          <summary className="cursor-pointer font-semibold text-[#082f55]">Show sample answer</summary>
+          <p className="mt-2 whitespace-pre-wrap">{block.answer}</p>
+        </details>}
+      </>
+    )}
+  </section>;
 }
 
 function publishedPageHeading(page) {
@@ -491,6 +515,7 @@ export default function LandingPage() {
   const [selectedPackageLanguage, setSelectedPackageLanguage] = useState('');
   const [expandedChapter, setExpandedChapter] = useState('');
   const [selectedPackagePage, setSelectedPackagePage] = useState('');
+  const publishedPageRef = useRef(null);
   const [packageLoading, setPackageLoading] = useState(true);
   const [packageError, setPackageError] = useState('');
   const [_selectedLevel, setSelectedLevel] = useState(1);
@@ -621,6 +646,7 @@ export default function LandingPage() {
     setSelectedPackagePage(page.id);
     setExpandedChapter(page.chapter_id);
     setShowMobileSidebar(false);
+    publishedPageRef.current?.scrollIntoView({ block: 'start' });
   };
 
   const openCodeRunner = (block) => {
@@ -827,8 +853,8 @@ export default function LandingPage() {
             </nav>
 
           </aside>
-          <article className={`lesson-content min-w-0 flex-1 bg-white text-left text-black lg:overflow-y-auto ${enrollment ? 'p-4 sm:p-6' : 'guest-lesson-content p-0'} ${showEmptyLesson ? 'grid place-items-center' : ''}`} aria-label="Lesson content">
-            <div className={enrollment ? 'mx-auto max-w-4xl' : 'lg:grid lg:min-h-full'}>
+          <article className={`lesson-content min-w-0 flex-1 bg-white text-left text-black lg:overflow-y-auto ${enrollment ? (activePackagePage ? 'published-lesson' : 'p-4 sm:p-6') : 'guest-lesson-content p-0'} ${showEmptyLesson ? 'grid place-items-center' : ''}`} aria-label="Lesson content">
+            <div className={enrollment ? undefined : 'lg:grid lg:min-h-full'}>
               {!enrollment && (
                 <section className="guest-learning-page grid lg:grid-cols-[1.05fr_0.95fr]">
                   <div className="flex min-w-0 flex-col justify-between bg-[#082f55] p-5 text-white sm:p-7">
@@ -853,17 +879,28 @@ export default function LandingPage() {
                 </section>
               )}
               {enrollment && activePackagePage && (
-                <section>
-                  <div className="space-y-5">
+                <section className="lesson-stage" ref={publishedPageRef}>
+                  <div key={activePackagePage.id} className="lesson-paper" style={{ lineHeight: activePackagePage.published_line_spacing ?? activePackagePage.line_spacing ?? 1.5 }}>
                     {(activePackagePage.published_blocks || []).map((block) => {
+                      if (block.type === 'practice' || Object.hasOwn(officeBlockNames, block.type)) {
+                        return <PracticeBlock key={block.id} block={block} />;
+                      }
                       const exercise = activePackagePage.chapter_id === wordChapterId && wordPracticeNumber(block);
                       if (exercise) return <iframe key={block.id} title={'Online Word practice — ' + wordActivities[exercise - 1].title} src={practiceUrl(exercise, true)} className="w-full rounded-lg border border-slate-300" style={{height:'min(850px, 95vh)',minHeight:530,background:'white'}} />;
+                      if (block.type !== 'rich_text' && block.type !== 'code') return null;
                       return block.type === 'rich_text'
-                      ? <div key={block.id} className="chapter-rich-text" style={{ lineHeight: activePackagePage.line_spacing || 1.5 }} dangerouslySetInnerHTML={{ __html: block.content }} />
-                      : <div key={block.id} className="overflow-hidden rounded-lg border border-slate-800 bg-slate-950 text-slate-100"><div className="flex items-center justify-between gap-3 border-b border-slate-700 px-4 py-2"><span className="text-[10px] font-bold uppercase text-slate-400">{block.language}</span><button type="button" onClick={() => openCodeRunner(block)} className="rounded bg-[#ffd700] px-3 py-1.5 text-[11px] font-black text-[#082f55] hover:bg-[#f5ca00]">▶ Run code ↗</button></div><pre className="overflow-x-auto p-4 text-sm"><code>{block.code}</code></pre>{block.output && <pre className="border-t border-slate-700 bg-black/30 p-4 text-xs text-emerald-300">{block.output}</pre>}</div>;
+                      ? <div key={block.id} className="chapter-rich-text" dangerouslySetInnerHTML={{ __html: block.content }} />
+                      : <div key={block.id} className="lesson-code">
+                          <div className="flex items-center justify-between gap-3 border-b border-slate-700 bg-[#172534] px-3 py-2">
+                            <span className="text-xs font-bold">{block.language}</span>
+                            <button type="button" onClick={() => openCodeRunner(block)} className="rounded bg-[#63d5a3] px-3 py-1.5 text-xs font-bold text-[#082f22]">▶ Run code ↗</button>
+                          </div>
+                          <pre><code>{block.code}</code></pre>
+                          {block.output && <pre className="border-t border-slate-700 bg-[#091119] text-emerald-100">{block.output}</pre>}
+                        </div>;
                     })}
                   </div>
-                  <nav className="mt-10 flex items-center justify-between gap-3 border-t border-slate-300 pt-5" aria-label="Published lesson pagination">
+                  <nav className="lesson-page-navigation flex items-center justify-between gap-3" aria-label="Published lesson pagination">
                     <button type="button" disabled={!previousPackagePage} onClick={() => previousPackagePage && selectPublishedPage(previousPackagePage)} className={`rounded-lg border px-4 py-2.5 text-left font-bold ${previousPackagePage ? 'border-[#082f55] bg-[#082f55] text-white hover:bg-[#0b416f]' : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'}`}>← {previousPackagePage ? (previousPackagePage.heading ? `Previous: ${previousPackagePage.heading}` : 'Previous page') : 'Previous'}</button>
                     <button type="button" disabled={!nextPackagePage} onClick={() => nextPackagePage && selectPublishedPage(nextPackagePage)} className={`ml-auto rounded-lg border px-4 py-2.5 text-right font-bold ${nextPackagePage ? 'border-[#082f55] bg-[#082f55] text-white hover:bg-[#0b416f]' : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'}`}>{nextPackagePage ? (nextPackagePage.heading ? `Next: ${nextPackagePage.heading}` : 'Next page') : 'Next'} →</button>
                   </nav>
