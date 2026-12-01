@@ -4,6 +4,19 @@
 .office-practice header button, .office-practice header select { color: #15394e; background: white; border: 1px solid #bfcfd6; border-radius: 4px; padding: .25rem .6rem; font: inherit; }
 .office-practice header button { cursor: pointer; }
 .office-practice header button:disabled { opacity: .65; cursor: default; }
+.office-practice header .office-submit { color: #123449; background: #a4eadb; border-color: #a4eadb; font-weight: bold; }
+.office-grade { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1.25rem; padding: .5rem 1rem; background: #f4faf9; border-bottom: 1px solid #cadbd8; }
+.office-grade ul { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin: 0; padding: 0; list-style: none; }
+.office-grade .correct { color: #12634b; }
+.office-grade .retry { color: #814218; }
+.office-entry { max-width: 38rem; margin: 12vh auto; padding: 1rem; text-align: left; }
+.office-entry select { display: block; max-width: 100%; margin-top: .5rem; }
+.office-instructions, .office-grade { flex: 0 1 auto; max-height: 23dvh; overflow: auto; overflow-wrap: anywhere; }
+.office-instructions { margin: 0; padding: .45rem 1rem; background: #fff; border-bottom: 1px solid #cadbd8; }
+.office-instructions summary { cursor: pointer; font-weight: bold; }
+.office-instructions p { white-space: pre-wrap; }
+.office-instructions ul { padding-left: 1.25rem; list-style: disc; }
+.office-entry a, .office-instructions a { text-decoration: underline; }
 .office-practice [role=status]:empty { display: none; }
 .office-stage { position: relative; flex: 1; min-height: 0; min-width: 0; }
 .office-stage > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }

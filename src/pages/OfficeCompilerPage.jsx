@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { cleanDocument } from '../lib/wordDocument';
+import { describeWordCheck, getWordAssignments } from '../lib/wordAssignments';
+import { checkedWordFile } from '../lib/checkedWordFiles';
 import './office-practice.css';
 
 const runtime = '/compiler/runtime/9.3.0.133-24e34b4f401d86dfb31def637358e2fa/vendor';
+const marksExercise = { id: 'student-marks', app: 'word', kind: 'word', ext: 'docx', title: 'Student marks' };
 const exercises = [
   { id: 'document', app: 'word', kind: 'word', ext: 'docx', title: 'Blank document', url: '/compiler/templates/blank.docx' },
   { id: 'workbook', app: 'excel', kind: 'cell', ext: 'xlsx', title: 'Blank spreadsheet', url: '/compiler/templates/blank.xlsx' },
   { id: 'presentation', app: 'powerpoint', kind: 'slide', ext: 'pptx', title: 'Blank presentation', url: '/compiler/templates/blank.pptx' },
+  marksExercise,
   { id: 'club-notice', app: 'word', kind: 'word', ext: 'docx', title: 'Club meeting notice', url: '/word-practice-files/club-meeting-notice.docx' },
   { id: 'budget', app: 'excel', kind: 'cell', ext: 'xlsx', title: 'Project budget', url: '/compiler/templates/project-budget.xlsx' },
   { id: 'project-brief', app: 'powerpoint', kind: 'slide', ext: 'pptx', title: 'Project brief', url: '/compiler/templates/project-brief.pptx' },
@@ -34,15 +38,67 @@ export default function OfficeCompilerPage() {
   const [params] = useSearchParams();
   const initial = exercises.find(item => item.id === params.get('template'))
     || exercises.find(item => item.app === params.get('app')) || exercises[0];
+  if (params.get('app') === 'word' && params.has('template')) {
+    return <WordLessonEntry key={params.toString()} params={params} initial={initial} />;
+  }
+  return <OfficeWorkspace initial={initial} />;
+}
+
+function WordLessonEntry({ params, initial }) {
+  const [enrollment] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('gcaEnrollment')); } catch { return null; }
+  });
+  const [options, setOptions] = useState(null);
+  const [selected, setSelected] = useState('');
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!enrollment?.trade_id) return;
+    const controller = new AbortController();
+    getWordAssignments(enrollment.trade_id, params, controller.signal)
+      .then(items => { if (!controller.signal.aborted) setOptions(items); })
+      .catch(() => { if (!controller.signal.aborted) setError('Your published Word practice could not be loaded.'); });
+    return () => controller.abort();
+  }, [enrollment, params, attempt]);
+  if (enrollment?.trade_id && !options && !error) return <main className="office-entry" role="status">Loading Word practice…</main>;
+  if (error) return <main className="office-entry"><p>{error}</p><button onClick={() => { setError(''); setAttempt(n => n + 1); }}>Retry</button> <a href="/">My lessons</a></main>;
+  const assignment = options?.length === 1 ? options[0] : options?.find(item => item.key === selected);
+  if (options?.length > 1 && !assignment) return <main className="office-entry">
+    <label>Choose the Word practice to check
+      <select value="" onChange={e => setSelected(e.target.value)}>
+        <option value="" disabled>Select a lesson</option>
+        {options.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+      </select>
+    </label>
+  </main>;
+  const owner = enrollment?.user_uuid || enrollment?.id || enrollment?.login_username || enrollment?.student_id_number;
+  const fileKey = assignment && owner ? JSON.stringify([owner, assignment.key, assignment.publishedAt]) : null;
+  return <OfficeWorkspace initial={exercises.find(item => item.id === assignment?.block.template) || initial}
+    assignment={assignment} fileKey={fileKey} standaloneHint={assignment ? '' : 'Open a published Word practice from your enrolled lessons to check your result.'} />;
+}
+
+function downloadBuffer(buffer, name) {
+  const url = URL.createObjectURL(new Blob([buffer], { type: 'application/octet-stream' }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
   const [practice, setPractice] = useState(initial);
   const [status, setStatus] = useState('opening');
   const [message, setMessage] = useState('');
+  const [grade, setGrade] = useState(null);
   const [draft] = useState(previousDraft);
   const stage = useRef(null);
   const fileInput = useRef(null);
   const session = useRef(null);
   const dirty = useRef(false);
-  const saving = useRef(false);
+  const exportAction = useRef(null);
   const saveTimer = useRef(null);
 
   useEffect(() => {
@@ -59,20 +115,43 @@ export default function OfficeCompilerPage() {
       setMessage('The editor is taking longer to open. You can retry or choose another file.');
     }, 120000);
     const frame = () => host.querySelector('iframe')?.contentWindow;
-    const listenForSave = event => {
+    const listenForSave = async event => {
       if (event.origin !== location.origin || !frame() || event.source !== frame()) return;
       const data = event.data;
       if (data?.type !== 'onlyoffice-file-stream' || !(data.buffer instanceof ArrayBuffer) || !data.buffer.byteLength) return;
-      const url = URL.createObjectURL(new Blob([data.buffer], { type: 'application/octet-stream' }));
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = data.fileName || practice.title + '.' + practice.ext;
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-      saving.current = false;
       clearTimeout(saveTimer.current);
+      const action = exportAction.current;
+      if (action === 'submit' || action === 'continue') {
+        try {
+          const result = assignment
+            ? (await import('../lib/gradeWordDocument')).gradeWordDocument(data.buffer, assignment.block.checks)
+            : (await import('../lib/studentMarks')).gradeMarksExercise(data.buffer);
+          if (signal.aborted) return;
+          setGrade(result);
+          setMessage('');
+          if (action === 'continue' && result.length && result.every(item => item.correct)) {
+            try {
+              if (!fileKey) throw new Error('No learner storage key');
+              await checkedWordFile(fileKey, new Blob([data.buffer]));
+            } catch {
+              downloadBuffer(data.buffer, practice.title + '.docx');
+            }
+            if (signal.aborted) return;
+            dirty.current = false;
+            window.location.assign(assignment.nextUrl || assignment.pageUrl);
+            return;
+          }
+        } catch {
+          if (signal.aborted) return;
+          setGrade(null);
+          setMessage('The document could not be checked. Please try again.');
+        }
+        exportAction.current = null;
+        setStatus('ready');
+        return;
+      }
+      downloadBuffer(data.buffer, data.fileName || practice.title + '.' + practice.ext);
+      exportAction.current = null;
       dirty.current = false;
       setStatus('ready');
       setMessage('Copy downloaded');
@@ -86,7 +165,11 @@ export default function OfficeCompilerPage() {
       try {
         const api = await loadEditor();
         if (signal.aborted) return;
-        let file = practice.file;
+        let file = practice.file || await checkedWordFile(fileKey).catch(() => null);
+        if (practice.id === marksExercise.id) {
+          const { createMarksExercise } = await import('../lib/studentMarks');
+          file = await createMarksExercise();
+        }
         if (!file) {
           const response = await fetch(practice.url, { signal });
           if (!response.ok) throw new Error();
@@ -113,13 +196,13 @@ export default function OfficeCompilerPage() {
               setStatus('ready');
             },
             onDocumentStateChange(event) {
-              if (!signal.aborted && event.data) { dirty.current = true; setMessage(''); }
+              if (!signal.aborted && event.data) { dirty.current = true; setGrade(null); setMessage(''); }
             },
             onError() {
               if (signal.aborted) return;
               clearTimeout(openingTimer);
               clearTimeout(saveTimer.current);
-              saving.current = false;
+              exportAction.current = null;
               setStatus('error');
               setMessage('ONLYOFFICE could not complete the operation. Try opening the file again.');
             },
@@ -135,17 +218,19 @@ export default function OfficeCompilerPage() {
       controller.abort();
       clearTimeout(openingTimer);
       clearTimeout(saveTimer.current);
+      exportAction.current = null;
       window.removeEventListener('message', listenForSave);
       window.removeEventListener('beforeunload', leave);
       editor?.destroyEditor();
       session.current = null;
       if (fileUrl) URL.revokeObjectURL(fileUrl);
     };
-  }, [practice]);
+  }, [practice, assignment, fileKey]);
 
   function changeFile(next) {
-    if (saving.current || (dirty.current && !confirm('Open another practice file and discard unsaved edits?'))) return;
+    if (exportAction.current || (dirty.current && !confirm('Open another practice file and discard unsaved edits?'))) return;
     dirty.current = false;
+    setGrade(null);
     setMessage('');
     setStatus('opening');
     setPractice({ ...next });
@@ -169,41 +254,66 @@ export default function OfficeCompilerPage() {
     } catch { setMessage('Your previous draft could not be downloaded. Please try again.'); }
   }
 
-  function downloadCopy() {
-    if (status !== 'ready' || saving.current) return;
+  function exportFile(action) {
+    if (status !== 'ready' || exportAction.current) return;
     try {
-      saving.current = true;
+      exportAction.current = action;
       setStatus('saving');
-      setMessage('Preparing download…');
-      session.current.downloadAs(practice.ext);
+      setMessage(action === 'download' ? 'Preparing download…' : 'Checking your document…');
       saveTimer.current = setTimeout(() => {
-        saving.current = false;
+        exportAction.current = null;
         setStatus('ready');
-        setMessage('The download has not finished. Your file is still open.');
+        setMessage(action === 'download' ? 'The download has not finished. Your file is still open.' : 'The check timed out. Please try again.');
       }, 60000);
+      session.current.downloadAs(practice.ext);
     } catch {
-      saving.current = false;
+      clearTimeout(saveTimer.current);
+      exportAction.current = null;
       setStatus('ready');
-      setMessage('Download failed. Please try again.');
+      setMessage(action === 'download' ? 'Download failed. Please try again.' : 'Checking failed. Please try again.');
     }
   }
 
   return <main className="office-practice" aria-label="ONLYOFFICE practice space">
     <header>
       <a href="/" className="office-academy">Global Coding Academy</a>
-      <select aria-label="Practice file" value={practice.id} disabled={status === 'saving'}
+      <select aria-label="Practice file" value={practice.id} disabled={!!assignment || status === 'saving'}
         onChange={event => changeFile(exercises.find(item => item.id === event.target.value))}>
         <optgroup label="New file">{exercises.slice(0, 3).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>
         <optgroup label="Practice templates">{exercises.slice(3).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>
         {practice.file && <option value="local">{practice.file.name}</option>}
       </select>
       <input type="file" accept=".docx,.xlsx,.pptx" hidden ref={fileInput} onChange={openLocal} />
-      <button type="button" disabled={status === 'saving'} onClick={() => fileInput.current.click()}>Open file</button>
-      <button type="button" disabled={status !== 'ready'} onClick={downloadCopy}>Download copy</button>
+      {!assignment && <button type="button" disabled={status === 'saving'} onClick={() => fileInput.current.click()}>Open file</button>}
+      <button type="button" disabled={status !== 'ready'} onClick={() => exportFile('download')}>Download copy</button>
+      {!assignment && practice.id === 'document' && <button type="button" disabled={status === 'saving'}
+        onClick={() => changeFile(marksExercise)}>Try student marks</button>}
+      {practice.id === marksExercise.id && <button className="office-submit" type="button" disabled={status !== 'ready'}
+        onClick={() => exportFile('submit')}>Submit for marking</button>}
+      {(assignment || (standaloneHint && practice.id === initial.id)) && <>
+        <button type="button" className="office-submit" disabled={status !== 'ready' || !assignment?.block.checks?.length}
+          onClick={() => exportFile('submit')}>Check result</button>
+        {assignment && <button type="button" disabled={status !== 'ready' || !grade?.length || !grade.every(row => row.correct)}
+          onClick={() => exportFile('continue')}>{assignment.nextUrl ? 'Next page →' : 'Finish practice'}</button>}
+      </>}
       {draft && <button type="button" onClick={downloadOldDraft}>Previous Word draft</button>}
       <span role="status">{status === 'opening' ? 'Opening ONLYOFFICE…' : message}</span>
       {status === 'error' && <button type="button" onClick={() => changeFile(practice)}>Retry</button>}
     </header>
-    <section className="office-stage" aria-label="Office editor" ref={stage} />
+    {assignment && <details className="office-instructions" open>
+      <summary>{assignment.label}</summary>
+      {assignment.block.instructions && <p>{assignment.block.instructions}</p>}
+      {assignment.block.checks?.length ? <ul>{assignment.block.checks.map((check, index) =>
+        <li key={index}>{describeWordCheck(check)}</li>)}</ul>
+        : <p>Your teacher has not published marking requirements for this practice yet. <a href={assignment.pageUrl}>Back to lesson</a></p>}
+    </details>}
+    {standaloneHint && practice.id === initial.id && <p className="office-instructions">{standaloneHint} <a href="/">Open lessons</a></p>}
+    {grade && <section className="office-grade" aria-label="Marking results" aria-live="polite" aria-atomic="true">
+      <strong>{grade.every(row => row.correct) ? 'Practice complete' : 'Check result'} · {grade.filter(row => row.correct).length}/{grade.length}</strong>
+      <ul>{grade.map((row, index) => <li key={index} className={row.correct ? 'correct' : 'retry'}>
+        <b>{row.name}</b> · {row.feedback}
+      </li>)}</ul>
+    </section>}
+    <section className="office-stage" aria-label="Office editor" inert={status === 'saving'} ref={stage} />
   </main>;
 }

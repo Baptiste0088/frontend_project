@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
+import { getTradeLanguages, loadPublishedLanguage } from '../lib/publishedLessons';
 import { practiceUrl, wordActivities, wordChapterId, wordPracticeNumber } from '../lib/wordPractice';
 
 const prepareProfileImage = (file) => new Promise((resolve, reject) => {
@@ -167,14 +168,6 @@ function orderLearnerCourses(languages) {
   return [...officeGroups.flat(), ...otherCourses];
 }
 
-function compareChapterCreation(a, b) {
-  if (a.created_at === b.created_at) return 0;
-  if (!a.created_at) return b.created_at ? 1 : 0;
-  if (!b.created_at) return -1;
-  // The API returns UTC ISO timestamps, including microseconds.
-  return a.created_at < b.created_at ? -1 : 1;
-}
-
 function curriculumTradeKey(enrollment) {
   const value = `${enrollment?.trade_code || ''} ${enrollment?.trade_name || ''}`.toLowerCase();
   if (value.includes('swd') || value.includes('software')) return 'SWD';
@@ -186,14 +179,14 @@ function curriculumTradeKey(enrollment) {
 
 const officeBlockNames = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint' };
 
-function PracticeBlock({ block }) {
+function PracticeBlock({ block, languageId, pageId }) {
   const app = officeBlockNames[block.type];
   return <section className="lesson-activity">
     <h3 className="font-bold text-[#155739]">{app ? `${app} practice` : 'Practice'}</h3>
     {block.instructions && <p className="mt-2 whitespace-pre-wrap">{block.instructions}</p>}
     {app ? (
       <a className="mt-3 inline-block rounded bg-[#082f55] px-4 py-2 font-bold text-white" target="_blank" rel="noopener noreferrer"
-        href={`/compiler/?${new URLSearchParams({ app: block.type, template: block.template })}`}>Open {app} practice ↗</a>
+        href={`/compiler/?${new URLSearchParams({ app: block.type, template: block.template, ...(block.type === 'word' ? { language: languageId, page: pageId, block: block.id } : {}) })}`}>Open {app} practice ↗</a>
     ) : (
       <>
         <label className="mt-3 block text-sm font-semibold">Your practice notes
@@ -206,17 +199,6 @@ function PracticeBlock({ block }) {
       </>
     )}
   </section>;
-}
-
-function publishedPageHeading(page) {
-  const headings = (page.published_blocks || []).flatMap((block) => {
-    if (block.type !== 'rich_text' || !block.content) return [];
-    const documentNode = new DOMParser().parseFromString(block.content, 'text/html');
-    return [...documentNode.querySelectorAll('h1, h2, h3, h4, h5, h6')]
-      .map((heading) => heading.textContent.trim())
-      .filter(Boolean);
-  });
-  return headings[0] || '';
 }
 
 const _starterCode = {
@@ -586,39 +568,27 @@ export default function LandingPage() {
   useEffect(() => {
     if (!enrollment?.trade_id) return;
     let cancelled = false;
-    fetch(`${API_BASE_URL}/api/trades/${enrollment.trade_id}/languages`)
-      .then(async (response) => {
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.message || 'Unable to load languages.');
-        const languages = orderLearnerCourses(payload.languages || []);
-        const languageResults = await Promise.all(languages.map(async (language) => {
-          const chapterResponse = await fetch(`${API_BASE_URL}/api/languages/${language.id}/chapters`);
-          const chapterPayload = await chapterResponse.json().catch(() => ({}));
-          if (!chapterResponse.ok) throw new Error(chapterPayload.message || `Unable to load ${language.name} chapters.`);
-          const chapters = (chapterPayload.chapters || []).sort(compareChapterCreation);
-          const pageEntries = await Promise.all(chapters.map(async (chapter) => {
-            const pageResponse = await fetch(`${API_BASE_URL}/api/chapters/${chapter.id}/pages`);
-            const pagePayload = await pageResponse.json().catch(() => ({}));
-            if (!pageResponse.ok) throw new Error(pagePayload.message || `Unable to load ${chapter.name} pages.`);
-            const publishedPages = (pagePayload.pages || [])
-              .filter((page) => page.is_published)
-              .map((page) => ({ ...page, heading: publishedPageHeading(page) }));
-            return [chapter.id, publishedPages];
-          }));
-          return { languageId: language.id, chapters, pageEntries };
-        }));
+    const controller = new AbortController();
+    getTradeLanguages(enrollment.trade_id, controller.signal)
+      .then(async (items) => {
+        const languages = orderLearnerCourses(items);
+        const languageResults = await Promise.all(languages.map(language => loadPublishedLanguage(language, controller.signal)));
         if (!cancelled) {
           setPackageLanguages(languages);
           setPackageChapters(Object.fromEntries(languageResults.map((result) => [result.languageId, result.chapters])));
           setPackagePages(Object.fromEntries(languageResults.flatMap((result) => result.pageEntries)));
-          setSelectedPackageLanguage(languages[0]?.id || '');
-          setExpandedChapter(languageResults[0]?.chapters[0]?.id || '');
-          setSelectedPackagePage(languageResults[0]?.pageEntries.flatMap((entry) => entry[1])[0]?.id || '');
+          const target = new URLSearchParams(window.location.search);
+          const group = languageResults.find(result => result.languageId === target.get('language')) || languageResults[0];
+          const pages = group?.pageEntries.flatMap(([, items]) => items) || [];
+          const page = pages.find(item => item.id === target.get('page')) || pages[0];
+          setSelectedPackageLanguage(group?.languageId || '');
+          setExpandedChapter(page?.chapter_id || group?.chapters[0]?.id || '');
+          setSelectedPackagePage(page?.id || '');
         }
       })
       .catch((requestError) => { if (!cancelled) setPackageError(requestError.message); })
       .finally(() => { if (!cancelled) setPackageLoading(false); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [enrollment?.trade_id]);
 
   const _selectLevel = (levelId) => {
@@ -883,7 +853,7 @@ export default function LandingPage() {
                   <div key={activePackagePage.id} className="lesson-paper" style={{ lineHeight: activePackagePage.published_line_spacing ?? activePackagePage.line_spacing ?? 1.5 }}>
                     {(activePackagePage.published_blocks || []).map((block) => {
                       if (block.type === 'practice' || Object.hasOwn(officeBlockNames, block.type)) {
-                        return <PracticeBlock key={block.id} block={block} />;
+                        return <PracticeBlock key={block.id} block={block} languageId={selectedPackageLanguage} pageId={activePackagePage.id} />;
                       }
                       const exercise = activePackagePage.chapter_id === wordChapterId && wordPracticeNumber(block);
                       if (exercise) return <iframe key={block.id} title={'Online Word practice — ' + wordActivities[exercise - 1].title} src={practiceUrl(exercise, true)} className="w-full rounded-lg border border-slate-300" style={{height:'min(850px, 95vh)',minHeight:530,background:'white'}} />;
