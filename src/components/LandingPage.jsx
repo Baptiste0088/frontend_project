@@ -607,9 +607,10 @@ export default function LandingPage() {
 
   const selectStudentLanguage = (languageId) => {
     const chapters = packageChapters[languageId] || [];
+    const firstPage = chapters.flatMap((chapter) => packagePages[chapter.id] || [])[0];
     setSelectedPackageLanguage(languageId);
-    setExpandedChapter(chapters[0]?.id || '');
-    setSelectedPackagePage(chapters.flatMap((chapter) => packagePages[chapter.id] || [])[0]?.id || '');
+    setExpandedChapter(firstPage?.chapter_id || '');
+    setSelectedPackagePage(firstPage?.id || '');
   };
 
   const selectPublishedPage = (page) => {
@@ -790,7 +791,7 @@ export default function LandingPage() {
                 const hasHeadings = headingPages.length > 0;
                 const expanded = hasHeadings && expandedChapter === chapter.id;
                 return (
-                  <div key={chapter.id} className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
+                  <div key={chapter.id} className={`border-b text-[13px] leading-[1.4] font-normal ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
                     <button
                       type="button"
                       disabled={publishedPages.length === 0}
@@ -798,7 +799,7 @@ export default function LandingPage() {
                         if (hasHeadings) setExpandedChapter(expanded ? '' : chapter.id);
                         else selectPublishedPage(publishedPages[0]);
                       }}
-                      className={`flex min-h-11 w-full items-baseline gap-2 px-3 py-2 text-left text-[13px] leading-[1.4] font-semibold transition disabled:pointer-events-none md:min-h-9 ${darkMode ? 'text-white hover:bg-slate-800' : 'text-[#082f55] hover:bg-slate-100'}`}
+                      className={`flex min-h-11 w-full items-baseline gap-2 px-3 py-2 text-left transition disabled:pointer-events-none md:min-h-9 ${darkMode ? 'text-white hover:bg-slate-800' : 'text-[#082f55] hover:bg-slate-100'}`}
                       aria-expanded={hasHeadings ? expanded : undefined}
                     >
                       <span className="min-w-0 flex-1 wrap-anywhere">{chapter.name}</span>
@@ -806,7 +807,12 @@ export default function LandingPage() {
                     </button>
                     {expanded && <div className={darkMode ? 'bg-slate-950' : 'bg-white'}>
                       {headingPages.map(page => (
-                        <button type="button" key={page.id} onClick={() => selectPublishedPage(page)} className={`flex w-full items-start border-t px-8 py-2.5 text-left text-[11px] ${selectedPackagePage === page.id ? 'bg-slate-900 text-white' : (darkMode ? 'border-slate-800 text-slate-300 hover:bg-slate-800' : 'border-slate-100 text-slate-700 hover:bg-slate-100')}`}><span className="mr-2 text-slate-400">›</span><span>{page.heading}</span></button>
+                        <button type="button" key={page.id} onClick={() => selectPublishedPage(page)}
+                          aria-current={selectedPackagePage === page.id ? 'page' : undefined}
+                          className={`flex w-full items-baseline gap-2 border-t px-8 py-2.5 text-left ${darkMode ? 'border-slate-800 text-slate-300 hover:bg-slate-800' : 'border-slate-100 text-slate-700 hover:bg-slate-100'}`}>
+                          <span className="shrink-0" aria-hidden="true">›</span>
+                          <span className="min-w-0 wrap-anywhere">{page.heading}</span>
+                        </button>
                       ))}
                     </div>}
                   </div>
