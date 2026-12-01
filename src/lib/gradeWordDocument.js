@@ -20,7 +20,7 @@ function applyFormatting(format, properties, style = false) {
   return format;
 }
 
-function readParagraphs(buffer) {
+function readWordBody(buffer) {
   const main = 'word/document.xml', stylesFile = 'word/styles.xml';
   const parts = unzipSync(new Uint8Array(buffer), { filter: entry => [main, stylesFile].includes(entry.name) });
   function parse(bytes) {
@@ -41,7 +41,7 @@ function readParagraphs(buffer) {
     for (const node of chain.reverse()) applyFormatting(format, child(node, 'rPr'), true);
     return format;
   }
-  return Array.from(body.getElementsByTagNameNS(word, 'p'), paragraph => {
+  const paragraphs = Array.from(body.getElementsByTagNameNS(word, 'p'), paragraph => {
     const base = withStyle({ ...defaults }, attr(child(child(paragraph, 'pPr'), 'pStyle')) || attr(defaultParagraph, 'styleId'));
     let text = '';
     const runs = [];
@@ -58,30 +58,68 @@ function readParagraphs(buffer) {
     }
     return { text, runs };
   });
+  return { paragraphs, defaults };
+}
+
+function gradeText(paragraphs, check) {
+  const words = check.text.trim().split(/\s+/).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = new RegExp(words.join('\\s+'), 'g');
+  let found = false;
+  for (const { text, runs } of paragraphs) {
+    for (const match of text.matchAll(pattern)) {
+      found = true;
+      const end = match.index + match[0].length;
+      const formatted = runs.filter(run => run.end > match.index && run.start < end);
+      if (formatted.every(run => (!check.bold || run.bold) && (!check.size || run.size === check.size) &&
+        (!check.color || run.color === check.color.toUpperCase()))) {
+        return { name: describeWordCheck(check), correct: true, feedback: 'Correct' };
+      }
+    }
+  }
+  return { name: describeWordCheck(check), correct: false, feedback: found ? 'Apply the required formatting to the entire phrase.' : 'Enter the required text, including capitalization.' };
 }
 
 export function gradeWordDocument(buffer, checks, evidence) {
-  const paragraphs = readParagraphs(buffer);
+  const { paragraphs } = readWordBody(buffer);
   return checks.map(check => {
     if (check.type === 'action' || check.type === 'save_as') {
       const correct = check.type === 'action' ? !!evidence?.actions.has(check.action) : evidence?.savedName === check.filename;
       return { name: describeWordCheck(check), correct, feedback: correct ? 'Complete' :
         check.type === 'action' ? 'Try this in the editor, then check again.' : 'Use Save as to download the document with the required filename.' };
     }
-    const words = check.text.trim().split(/\s+/).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const pattern = new RegExp(words.join('\\s+'), 'g');
-    let found = false;
-    for (const { text, runs } of paragraphs) {
-      for (const match of text.matchAll(pattern)) {
-        found = true;
-        const end = match.index + match[0].length;
-        const formatted = runs.filter(run => run.end > match.index && run.start < end);
-        if (formatted.every(run => (!check.bold || run.bold) && (!check.size || run.size === check.size) &&
-          (!check.color || run.color === check.color.toUpperCase()))) {
-          return { name: describeWordCheck(check), correct: true, feedback: 'Correct' };
-        }
+    return gradeText(paragraphs, check);
+  });
+}
+
+export function recordedWordChecks(original, edited, evidence) {
+  const baseline = readWordBody(original);
+  const { paragraphs, defaults } = readWordBody(edited);
+  const checks = [...evidence.actions].map(action => ({ type: 'action', action }));
+  if (evidence.savedName) checks.push({ type: 'save_as', filename: evidence.savedName });
+  const seen = new Set();
+  for (const { text, runs } of paragraphs) {
+    for (let i = 0; i < runs.length; i++) {
+      const first = runs[i];
+      while (i + 1 < runs.length && runs[i + 1].bold === first.bold &&
+          runs[i + 1].size === first.size && runs[i + 1].color === first.color) i++;
+      // OOXML can split a word into several runs with identical formatting.
+      const phrase = text.slice(first.start, runs[i].end).trim();
+      for (const chunk of phrase.match(/.{1,300}(?:\s+|$)|.{1,300}/gu) || []) {
+        const check = { text: chunk.trim() };
+        if (!check.text) continue;
+        const existed = gradeText(baseline.paragraphs, check).correct;
+        if (first.bold) check.bold = true;
+        if (first.size && (first.size !== defaults.size || (existed &&
+            !gradeText(baseline.paragraphs, { ...check, bold: false, size: first.size }).correct))) check.size = first.size;
+        if (first.color && (first.color !== defaults.color || (existed &&
+            !gradeText(baseline.paragraphs, { text: check.text, color: first.color }).correct))) check.color = first.color;
+        const key = JSON.stringify(check);
+        if (seen.has(key) || (existed && gradeText(baseline.paragraphs, check).correct)) continue;
+        seen.add(key);
+        checks.push(check);
+        if (checks.length > 200) throw new Error('This demonstration exceeds 200 suggestions. Split it into shorter exercises.');
       }
     }
-    return { name: describeWordCheck(check), correct: false, feedback: found ? 'Apply the required formatting to the entire phrase.' : 'Enter the required text, including capitalization.' };
-  });
+  }
+  return checks;
 }

@@ -4,6 +4,7 @@ import { cleanDocument } from '../lib/wordDocument';
 import { describeWordCheck, getWordAssignments } from '../lib/wordAssignments';
 import { checkedWordFile } from '../lib/checkedWordFiles';
 import { observeWordControls, validWordFilename } from '../lib/wordInterface';
+import { API_BASE_URL } from '../lib/api';
 import './office-practice.css';
 
 const runtime = '/compiler/runtime/9.3.0.133-24e34b4f401d86dfb31def637358e2fa/vendor';
@@ -39,10 +40,21 @@ export default function OfficeCompilerPage() {
   const [params] = useSearchParams();
   const initial = exercises.find(item => item.id === params.get('template'))
     || exercises.find(item => item.app === params.get('app')) || exercises[0];
+  if (params.has('record')) return <WordRecorder key={params.get('record')} id={params.get('record')} initial={initial} />;
   if (params.get('app') === 'word' && params.has('template')) {
     return <WordLessonEntry key={params.toString()} params={params} initial={initial} />;
   }
   return <OfficeWorkspace initial={initial} />;
+}
+
+function WordRecorder({ id, initial }) {
+  const [finished, setFinished] = useState(false);
+  const token = new URLSearchParams(window.location.hash.slice(1)).get('key');
+  if (!token || !['document', 'club-notice'].includes(initial.id)) return <main className="office-entry">Open the recorder from a Word practice in your lesson editor.</main>;
+  if (finished) return <main className="office-entry" role="status"><h1>Recording ready for review</h1>
+    <p>Return to the lesson editor to choose the requirements you want learners to complete.</p>
+    <button type="button" onClick={() => window.close()}>Close recorder</button></main>;
+  return <OfficeWorkspace initial={initial} recordingId={id} recordingToken={token} onRecorded={setFinished} />;
 }
 
 function WordLessonEntry({ params, initial }) {
@@ -89,15 +101,16 @@ function downloadBuffer(buffer, name) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
+function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordingId, recordingToken, onRecorded }) {
   const [practice, setPractice] = useState(initial);
   const [status, setStatus] = useState('opening');
   const [message, setMessage] = useState('');
   const [grade, setGrade] = useState(null);
   const [filename, setFilename] = useState('Untitled.docx');
-  const needsFilename = assignment?.block.checks?.some(check => check.type === 'save_as');
-  const needsBlank = assignment?.block.checks?.some(check => check.action === 'blank_document');
-  const usesEditorControls = assignment?.block.checks?.some(check => check.type === 'action' && !['open_editor', 'blank_document'].includes(check.action));
+  const needsFilename = recordingId || assignment?.block.checks?.some(check => check.type === 'save_as');
+  const needsBlank = recordingId || assignment?.block.checks?.some(check => check.action === 'blank_document');
+  const usesEditorControls = recordingId || assignment?.block.checks?.some(check => check.type === 'action' && !['open_editor', 'blank_document'].includes(check.action));
+  const [recordedActions, setRecordedActions] = useState(0);
   const [questionOpen, setQuestionOpen] = useState(false);
   const [draft] = useState(previousDraft);
   const questionToggle = useRef(null);
@@ -122,8 +135,12 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
     host.replaceChildren(mount);
     let editor;
     let fileUrl;
+    let startingFile;
     const evidence = { actions: new Set(), savedName: '' };
-    const record = action => { evidence.actions.add(action); };
+    const record = action => {
+      evidence.actions.add(action);
+      if (recordingId) setRecordedActions(evidence.actions.size);
+    };
     const openingTimer = setTimeout(() => {
       setStatus('error');
       setMessage('The editor is taking longer to open. You can retry or choose another file.');
@@ -135,6 +152,24 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
       if (data?.type !== 'onlyoffice-file-stream' || !(data.buffer instanceof ArrayBuffer) || !data.buffer.byteLength) return;
       clearTimeout(saveTimer.current);
       const action = exportAction.current;
+      if (action === 'record') {
+        try {
+          const { recordedWordChecks } = await import('../lib/gradeWordDocument');
+          const checks = recordedWordChecks(await startingFile.arrayBuffer(), data.buffer, evidence);
+          const response = await fetch(`${API_BASE_URL}/api/word-recordings/${encodeURIComponent(recordingId)}/result`, {
+            method: 'PUT', signal,
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${recordingToken}` },
+            body: JSON.stringify({ checks }),
+          });
+          if (!response.ok) throw new Error((await response.json()).message || 'The recording could not be returned to the lesson.');
+          dirty.current = false;
+          if (!signal.aborted) onRecorded(true);
+        } catch (error) {
+          if (!signal.aborted) { setMessage(error.message || 'Unable to finish. Try again.'); setStatus('ready'); }
+        }
+        exportAction.current = null;
+        return;
+      }
       if (action === 'submit' || action === 'continue') {
         try {
           const result = assignment
@@ -167,7 +202,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
       }
       const name = action?.filename || data.fileName || practice.title + '.' + practice.ext;
       downloadBuffer(data.buffer, name);
-      if (assignment) { evidence.savedName = name; setGrade(null); }
+      if (assignment || recordingId) { evidence.savedName = validWordFilename(name) ? name : ''; setGrade(null); }
       exportAction.current = null;
       dirty.current = false;
       setStatus('ready');
@@ -200,6 +235,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
           file = await response.blob();
         }
         if (signal.aborted) return;
+        startingFile = file;
         fileUrl = URL.createObjectURL(file);
         editor = new api.DocEditor(mount.id, {
           width: '100%', height: '100%',
@@ -216,7 +252,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
               if (signal.aborted) return;
               clearTimeout(openingTimer);
               if (frame()) frame().OO_FILE_STREAM_ONLY = true;
-              if (assignment?.block.checks?.some(check => check.type === 'action')) {
+              if (recordingId || assignment?.block.checks?.some(check => check.type === 'action')) {
                 record('open_editor');
                 if (practice.startBlank) record('blank_document');
                 observeWordControls(frame().document, record, signal);
@@ -254,7 +290,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
       session.current = null;
       if (fileUrl) URL.revokeObjectURL(fileUrl);
     };
-  }, [practice, assignment, fileKey]);
+  }, [practice, assignment, fileKey, recordingId, recordingToken, onRecorded]);
 
   function changeFile(next) {
     if (exportAction.current || (dirty.current && !confirm('Open another practice file and discard unsaved edits?'))) return;
@@ -289,7 +325,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
       exportAction.current = action;
       setStatus('saving');
       const download = action === 'download' || !!action?.filename;
-      setMessage(download ? 'Preparing download…' : 'Checking your document…');
+      setMessage(download ? 'Preparing download…' : action === 'record' ? 'Preparing recorded requirements…' : 'Checking your document…');
       saveTimer.current = setTimeout(() => {
         exportAction.current = null;
         setStatus('ready');
@@ -325,14 +361,14 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
         aria-expanded={questionOpen} onClick={() => setQuestionOpen(open => !open)}>
         {questionOpen ? 'Close question' : 'Practice question'}
       </button>}
-      <select aria-label="Practice file" value={practice.id} disabled={!!assignment || status === 'saving'}
+      <select aria-label="Practice file" value={practice.id} disabled={!!recordingId || !!assignment || status === 'saving'}
         onChange={event => changeFile(exercises.find(item => item.id === event.target.value))}>
         <optgroup label="New file">{exercises.slice(0, 3).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>
         <optgroup label="Practice templates">{exercises.slice(3).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>
         {practice.file && <option value="local">{practice.file.name}</option>}
       </select>
       <input type="file" accept=".docx,.xlsx,.pptx" hidden ref={fileInput} onChange={openLocal} />
-      {!assignment && <button type="button" disabled={status === 'saving'} onClick={() => fileInput.current.click()}>Open file</button>}
+      {!recordingId && !assignment && <button type="button" disabled={status === 'saving'} onClick={() => fileInput.current.click()}>Open file</button>}
       {needsBlank && <button type="button" disabled={status !== 'ready'} onClick={() => changeFile({ ...exercises[0], startBlank: true })}>New blank document</button>}
       {needsFilename ? <form className="office-save-as" onSubmit={event => {
         event.preventDefault();
@@ -343,7 +379,8 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
         <label>Filename <input value={filename} onChange={e => setFilename(e.target.value)} maxLength={150} disabled={status !== 'ready'} /></label>
         <button disabled={status !== 'ready'}>Save as</button>
       </form> : <button type="button" disabled={status !== 'ready'} onClick={() => exportFile('download')}>Download copy</button>}
-      {!assignment && practice.id === 'document' && <button type="button" disabled={status === 'saving'}
+      {recordingId && <button type="button" className="office-submit" disabled={status !== 'ready'} onClick={() => exportFile('record')}>Finish recording</button>}
+      {!recordingId && !assignment && practice.id === 'document' && <button type="button" disabled={status === 'saving'}
         onClick={() => changeFile(marksExercise)}>Try student marks</button>}
       {practice.id === marksExercise.id && <button className="office-submit" type="button" disabled={status !== 'ready'}
         onClick={() => exportFile('submit')}>Submit for marking</button>}
@@ -353,10 +390,12 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint }) {
         {assignment && <button type="button" disabled={status !== 'ready' || !grade?.length || !grade.every(row => row.correct)}
           onClick={() => exportFile('continue')}>{assignment.nextUrl ? 'Next page →' : 'Finish practice'}</button>}
       </>}
-      {draft && <button type="button" onClick={downloadOldDraft}>Previous Word draft</button>}
+      {!recordingId && draft && <button type="button" onClick={downloadOldDraft}>Previous Word draft</button>}
       <span role="status">{status === 'opening' ? 'Opening ONLYOFFICE…' : message}</span>
       {status === 'error' && <button type="button" onClick={() => changeFile(practice)}>Retry</button>}
     </header>
+    {recordingId && <p className="office-instructions"><strong>Recording Word demonstration · {recordedActions} editor actions</strong>
+      {' '}Use the ribbon, edit text, change bold, font size or color, or save a named DOCX. Finish to review the suggested requirements in your lesson.</p>}
     {standaloneHint && practice.id === initial.id && <p className="office-instructions">{standaloneHint} <a href="/">Open lessons</a></p>}
     {!assignment && markingResults}
     <div className="office-workspace" data-question-open={questionOpen}>
