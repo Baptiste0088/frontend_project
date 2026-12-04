@@ -7,6 +7,7 @@
 .office-practice header button { cursor: pointer; }
 .office-practice header button:disabled { opacity: .65; cursor: default; }
 .office-practice header .office-submit { color: #123449; background: #a4eadb; border-color: #a4eadb; font-weight: bold; }
+.office-practice header [data-guide-control="continue"]:enabled { background: #12634b; border-color: #78c6a9; color: white; font-weight: bold; }
 .office-grade { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1.25rem; padding: .5rem 1rem; background: #f4faf9; border-bottom: 1px solid #cadbd8; }
 .office-grade ul { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin: 0; padding: 0; list-style: none; }
 .office-grade .correct { color: #12634b; }
@@ -22,11 +23,15 @@
 .office-question h2 { margin: 0; font-size: 18px; font-weight: 700; }
 .office-question .office-question-lesson { margin: 4px 0 16px; color: #4f6470; font-size: 12px; }
 .office-question-text { white-space: pre-wrap; line-height: 1.55; }
-.office-question h3 { margin: 20px 0 6px; font-size: 14px; font-weight: 700; }
-.office-question > ul { padding-left: 20px; list-style: disc; }
-.office-question li + li { margin-top: 6px; }
-.office-question .office-grade { display: block; margin-top: 16px; max-height: none; padding: 12px; border: 0; border-left: 3px solid #a4cebe; }
-.office-question .office-grade ul { display: block; margin-top: 8px; }
+.office-task-progress { margin: 0 0 .5rem; color: #425764; font-size: .8rem; }
+.office-task-list { list-style: none; padding: 0; margin: 0; }
+.office-task-list li { display: flex; align-items: baseline; gap: .55rem; padding: .45rem .5rem; border-radius: 4px; }
+.office-task-list li[data-complete="true"] { background: #e9f7ef; color: #145638; }
+.office-task-marker { flex: 0 0 1.35rem; text-align: center; border: 1px solid #889aa5; border-radius: 50%; font-size: .75rem; line-height: 1.25rem; }
+.office-task-list li[data-complete="true"] .office-task-marker { background: #176547; color: white; border-color: #176547; }
+.office-task-list small { display: block; color: #814218; }
+.office-task-instructions { border-top: 1px solid #cadbd8; margin-top: .85rem; padding-top: .65rem; }
+.office-task-instructions summary { cursor: pointer; font-weight: bold; }
 .office-question-toggle, .office-question-backdrop { display: none; }
 .office-editor-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
 .office-pan { display: none; }

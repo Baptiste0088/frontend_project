@@ -44,6 +44,11 @@ export function observeWordControls(doc, record, signal) {
     }
   }
   doc.addEventListener('pointerdown', identify, { capture: true, signal });
+  // With the guide hidden, the read-only title input can receive a pointerup
+  // without a click. It still counts as tapping the title bar.
+  doc.addEventListener('pointerup', event => {
+    if (event.target.matches?.('#title-doc-name:disabled')) identify(event);
+  }, { capture: true, signal });
   doc.addEventListener('click', identify, { capture: true, signal });
   doc.addEventListener('keydown', identify, { capture: true, signal });
 }

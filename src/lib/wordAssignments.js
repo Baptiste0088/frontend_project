@@ -7,6 +7,34 @@ export function describeWordCheck(check) {
   return [`“${check.text}”`, check.bold && 'bold', check.size && `${check.size} pt`, check.color].filter(Boolean).join(' · ');
 }
 
+const actionPrompts = {
+  blank_document: 'Choose New blank document to start the exercise.',
+  title_bar: 'Tap the document name in the title bar.',
+  quick_access: 'Open the Quick Access menu beside Undo and Redo.',
+  design_tools: 'On the Layout tab, open Colors.',
+  status_bar: 'Tap the highlighted area of the status bar at the bottom of Word.',
+  zoom: 'Tap the + zoom button in the status bar.',
+};
+
+export function wordPracticeTasks(checks, evidence, filename, grade) {
+  return checks.flatMap((check, index) => {
+    if (check.type === 'action') {
+      return [{ target: check.action, text: actionPrompts[check.action] || wordActionLabel(check.action),
+        done: evidence.actions.includes(check.action) }];
+    }
+    if (check.type === 'save_as') {
+      const saved = evidence.savedName === check.filename;
+      return [
+        { target: 'filename', text: `In Filename, type ${check.filename}`, done: saved || filename.trim() === check.filename },
+        { target: 'save_as', text: `Choose Save as to download ${check.filename}.`, done: saved },
+      ];
+    }
+    const result = grade?.[index];
+    return [{ target: 'check', text: describeWordCheck(check), done: !!result?.correct,
+      feedback: result && !result.correct ? result.feedback : '' }];
+  });
+}
+
 export async function getWordAssignments(tradeId, params, signal) {
   const languages = await getTradeLanguages(tradeId, signal);
   const selected = params.get('language');

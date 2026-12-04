@@ -1,35 +1,5 @@
 import { useEffect, useState } from 'react';
-import { wordActionLabel, wordGuideSelector } from '../lib/wordInterface';
-
-const prompts = {
-  blank_document: 'Choose New blank document to start the exercise.',
-  title_bar: 'Tap the document name in the title bar.',
-  quick_access: 'Open the Quick Access menu beside Undo and Redo.',
-  design_tools: 'On the Layout tab, open Colors.',
-  status_bar: 'Tap the highlighted area of the status bar at the bottom of Word.',
-  zoom: 'Tap the + zoom button in the status bar.',
-};
-
-function guideSteps(checks, evidence, filename, grade) {
-  const steps = [];
-  for (const check of checks) {
-    if (check.type === 'action') {
-      steps.push({ target: check.action, text: prompts[check.action] || wordActionLabel(check.action),
-        done: evidence.actions.includes(check.action) });
-    }
-    if (check.type === 'save_as') {
-      const saved = evidence.savedName === check.filename;
-      steps.push({ target: 'filename', text: `In Filename, type ${check.filename}`, done: saved || filename.trim() === check.filename });
-      steps.push({ target: 'save_as', text: `Choose Save as to download ${check.filename}.`, done: saved });
-    }
-  }
-  const passed = grade?.length && grade.every(row => row.correct);
-  const contentChecks = checks.some(check => check.type !== 'action' && check.type !== 'save_as');
-  steps.push({ target: 'check', done: !!passed, text: contentChecks
-    ? 'Complete the document requirements in Practice question, then choose Check result.'
-    : 'Choose Check result to mark your practice.' });
-  return steps;
-}
+import { wordGuideSelector } from '../lib/wordInterface';
 
 function useHighlightedControl(stage, target) {
   const [needsLayout, setNeedsLayout] = useState(false);
@@ -97,22 +67,22 @@ function useHighlightedControl(stage, target) {
   return target === 'design_tools' && needsLayout;
 }
 
-export default function WordPracticeGuide({ checks, evidence, filename, grade, stage, status, hasNextPage }) {
+export default function WordPracticeGuide({ tasks, stage, status, hasNextPage }) {
   const [visible, setVisible] = useState(true);
-  const steps = guideSteps(checks, evidence, filename, grade);
-  const index = steps.findIndex(step => !step.done);
-  const complete = steps.at(-1).done;
+  const index = tasks.findIndex(task => !task.done);
+  const complete = index === -1;
   const step = complete
     ? { target: 'continue', text: hasNextPage ? 'Choose Next page to continue your lesson.' : 'Choose Finish practice to return to your lesson.' }
-    : steps[index];
+    : tasks[index];
   const needsLayout = useHighlightedControl(stage, visible && status === 'ready' ? step.target : null);
   let text = step.text;
+  if (step.target === 'check') text = 'Complete the text and formatting task, then choose Check result.';
   if (needsLayout) text = 'Open the Layout tab to find Colors.';
   if (status === 'opening') text = 'Opening your Word document…';
   if (status === 'error') text = 'Choose Retry to reopen the editor.';
   return <section className="word-guide" aria-label="Step-by-step practice guide">
     {visible && <div className="word-guide-instruction" aria-live="polite" aria-atomic="true">
-      <strong>{complete ? 'Practice complete' : `Step ${index + 1} of ${steps.length}`}</strong>
+      <strong>{complete ? 'Practice complete' : `Step ${index + 1} of ${tasks.length}`}</strong>
       <span>{text}</span>
     </div>}
     <button type="button" aria-expanded={visible} onClick={() => setVisible(!visible)}>{visible ? 'Hide guide' : 'Show guide'}</button>
