@@ -19,11 +19,28 @@ export function wordActionLabel(action) {
   return controls[action]?.[0] || 'Editor action';
 }
 
+// Point to one usable control even when several controls can satisfy a check.
+export function wordGuideSelector(action) {
+  const targets = {
+    title_bar: '#title-doc-name',
+    quick_access: '#slot-btn-dt-quick-access button',
+    design_tools: '#id-toolbar-btn-colorschemas button, button#id-toolbar-btn-colorschemas',
+    status_bar: '#statusbar .status-group:has(> #label-action)',
+    zoom: '#btn-zoom-up',
+  };
+  return targets[action] || controls[action]?.[1];
+}
+
 export function observeWordControls(doc, record, signal) {
   function identify(event) {
     if (!event.isTrusted || (event.type === 'keydown' && !['Enter', ' '].includes(event.key))) return;
     for (const [action, [, selector]] of Object.entries(controls)) {
-      if (event.target.closest?.(selector)) record(action);
+      if (!event.target.closest?.(selector)) continue;
+      // Moving the ribbon on pointerdown could put the next target under the
+      // learner's finger before the original touch dispatches its click.
+      const activated = event.type !== 'pointerdown';
+      const menu = action !== 'quick_access' || !!event.target.closest('#slot-btn-dt-quick-access');
+      record(action, activated && menu);
     }
   }
   doc.addEventListener('pointerdown', identify, { capture: true, signal });

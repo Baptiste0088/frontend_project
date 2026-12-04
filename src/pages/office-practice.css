@@ -30,9 +30,16 @@
 .office-question-toggle, .office-question-backdrop { display: none; }
 .office-editor-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
 .office-pan { display: none; }
-@container (max-width: 939px) {
+.word-guide { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .55rem .85rem; background: #eff9f6; color: #123c36; border-top: 2px solid #16806c; }
+.word-guide-instruction { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .7rem; min-width: 0; overflow-wrap: anywhere; }
+.word-guide-instruction strong { color: #075b4d; font-size: .8rem; white-space: nowrap; }
+.word-guide button { flex-shrink: 0; padding: .4rem; color: #075b4d; text-decoration: underline; cursor: pointer; }
+.word-guide button:only-child { margin-left: auto; }
+.office-practice [data-word-guide-target] { outline: 3px solid #ffdc75; outline-offset: 1px; }
+/* Reserve enough ribbon width for Layout → Colors in interface exercises. */
+@container (max-width: 1199px) {
   .office-interface-stage { overflow-x: auto; }
-  .office-interface-stage > iframe { min-width: 940px; }
+  .office-interface-stage > iframe { min-width: 1200px; }
   .office-pan { display: flex; justify-content: space-between; padding: .2rem .6rem; background: white; }
   .office-pan button { cursor: pointer; padding: .25rem; }
 }

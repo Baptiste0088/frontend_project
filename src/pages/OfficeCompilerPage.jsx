@@ -5,6 +5,7 @@ import { describeWordCheck, getWordAssignments } from '../lib/wordAssignments';
 import { checkedWordFile } from '../lib/checkedWordFiles';
 import { observeWordControls, validWordFilename } from '../lib/wordInterface';
 import { API_BASE_URL } from '../lib/api';
+import WordPracticeGuide from './WordPracticeGuide';
 import './office-practice.css';
 
 const runtime = '/compiler/runtime/9.3.0.133-24e34b4f401d86dfb31def637358e2fa/vendor';
@@ -107,6 +108,8 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
   const [message, setMessage] = useState('');
   const [grade, setGrade] = useState(null);
   const [filename, setFilename] = useState('Untitled.docx');
+  const [guideEvidence, setGuideEvidence] = useState({ actions: [], savedName: '' });
+  const hasGuide = assignment?.block.checks?.some(check => check.type === 'action' || check.type === 'save_as');
   const needsFilename = recordingId || assignment?.block.checks?.some(check => check.type === 'save_as');
   const needsBlank = recordingId || assignment?.block.checks?.some(check => check.action === 'blank_document');
   const usesEditorControls = recordingId || assignment?.block.checks?.some(check => check.type === 'action' && !['open_editor', 'blank_document'].includes(check.action));
@@ -137,9 +140,11 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
     let fileUrl;
     let startingFile;
     const evidence = { actions: new Set(), savedName: '' };
-    const record = action => {
+    const record = (action, guideControl = true) => {
       evidence.actions.add(action);
       if (recordingId) setRecordedActions(evidence.actions.size);
+      if (hasGuide && guideControl) setGuideEvidence(previous => previous.actions.includes(action) ? previous
+        : { ...previous, actions: [...previous.actions, action] });
     };
     const openingTimer = setTimeout(() => {
       setStatus('error');
@@ -177,7 +182,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
             : (await import('../lib/studentMarks')).gradeMarksExercise(data.buffer);
           if (signal.aborted) return;
           setGrade(result);
-          if (assignment) setQuestionOpen(true);
+          if (assignment) setQuestionOpen(!hasGuide || !result.every(row => row.correct));
           setMessage('');
           if (action === 'continue' && result.length && result.every(item => item.correct)) {
             try {
@@ -202,7 +207,11 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       }
       const name = action?.filename || data.fileName || practice.title + '.' + practice.ext;
       downloadBuffer(data.buffer, name);
-      if (assignment || recordingId) { evidence.savedName = validWordFilename(name) ? name : ''; setGrade(null); }
+      if (assignment || recordingId) {
+        evidence.savedName = validWordFilename(name) ? name : '';
+        if (hasGuide) setGuideEvidence(previous => ({ ...previous, savedName: evidence.savedName }));
+        setGrade(null);
+      }
       exportAction.current = null;
       dirty.current = false;
       setStatus('ready');
@@ -225,6 +234,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
           evidence.savedName = stored.savedName || '';
         }
         setFilename(evidence.savedName || 'Untitled.docx');
+        if (hasGuide) setGuideEvidence({ actions: [...evidence.actions], savedName: evidence.savedName });
         if (practice.id === marksExercise.id) {
           const { createMarksExercise } = await import('../lib/studentMarks');
           file = await createMarksExercise();
@@ -290,7 +300,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       session.current = null;
       if (fileUrl) URL.revokeObjectURL(fileUrl);
     };
-  }, [practice, assignment, fileKey, recordingId, recordingToken, onRecorded]);
+  }, [practice, assignment, fileKey, recordingId, recordingToken, onRecorded, hasGuide]);
 
   function changeFile(next) {
     if (exportAction.current || (dirty.current && !confirm('Open another practice file and discard unsaved edits?'))) return;
@@ -369,15 +379,15 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       </select>
       <input type="file" accept=".docx,.xlsx,.pptx" hidden ref={fileInput} onChange={openLocal} />
       {!recordingId && !assignment && <button type="button" disabled={status === 'saving'} onClick={() => fileInput.current.click()}>Open file</button>}
-      {needsBlank && <button type="button" disabled={status !== 'ready'} onClick={() => changeFile({ ...exercises[0], startBlank: true })}>New blank document</button>}
+      {needsBlank && <button type="button" data-guide-control="blank_document" disabled={status !== 'ready'} onClick={() => changeFile({ ...exercises[0], startBlank: true })}>New blank document</button>}
       {needsFilename ? <form className="office-save-as" onSubmit={event => {
         event.preventDefault();
         const name = filename.trim();
         if (!validWordFilename(name)) { setMessage('Enter a valid filename ending in .docx.'); return; }
         exportFile({ filename: name });
       }}>
-        <label>Filename <input value={filename} onChange={e => setFilename(e.target.value)} maxLength={150} disabled={status !== 'ready'} /></label>
-        <button disabled={status !== 'ready'}>Save as</button>
+        <label>Filename <input data-guide-control="filename" value={filename} onChange={e => setFilename(e.target.value)} maxLength={150} disabled={status !== 'ready'} /></label>
+        <button data-guide-control="save_as" disabled={status !== 'ready'}>Save as</button>
       </form> : <button type="button" disabled={status !== 'ready'} onClick={() => exportFile('download')}>Download copy</button>}
       {recordingId && <button type="button" className="office-submit" disabled={status !== 'ready'} onClick={() => exportFile('record')}>Finish recording</button>}
       {!recordingId && !assignment && practice.id === 'document' && <button type="button" disabled={status === 'saving'}
@@ -385,9 +395,9 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       {practice.id === marksExercise.id && <button className="office-submit" type="button" disabled={status !== 'ready'}
         onClick={() => exportFile('submit')}>Submit for marking</button>}
       {(assignment || (standaloneHint && practice.id === initial.id)) && <>
-        <button type="button" className="office-submit" disabled={status !== 'ready' || !assignment?.block.checks?.length}
+        <button type="button" className="office-submit" data-guide-control="check" disabled={status !== 'ready' || !assignment?.block.checks?.length}
           onClick={() => exportFile('submit')}>Check result</button>
-        {assignment && <button type="button" disabled={status !== 'ready' || !grade?.length || !grade.every(row => row.correct)}
+        {assignment && <button type="button" data-guide-control="continue" disabled={status !== 'ready' || !grade?.length || !grade.every(row => row.correct)}
           onClick={() => exportFile('continue')}>{assignment.nextUrl ? 'Next page →' : 'Finish practice'}</button>}
       </>}
       {!recordingId && draft && <button type="button" onClick={downloadOldDraft}>Previous Word draft</button>}
@@ -413,6 +423,8 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       </>}
       <div className="office-editor-pane">
         <section className={`office-stage${usesEditorControls ? ' office-interface-stage' : ''}`} aria-label="Office editor" inert={status === 'saving'} ref={stage} />
+        {hasGuide && <WordPracticeGuide checks={assignment.block.checks} evidence={guideEvidence} filename={filename}
+          grade={grade} stage={stage} status={status} hasNextPage={!!assignment.nextUrl} />}
         {usesEditorControls && <div className="office-pan" role="group" aria-label="Scroll the Word editor horizontally">
           <button type="button" onClick={() => stage.current.scrollBy({ left: -stage.current.clientWidth * .8 })}>← Scroll left</button>
           <button type="button" onClick={() => stage.current.scrollBy({ left: stage.current.clientWidth * .8 })}>Scroll right →</button>
