@@ -1,5 +1,6 @@
 import { getTradeLanguages, loadPublishedLanguage, lessonUrl } from './publishedLessons';
 import { wordActionLabel } from './wordInterface';
+import { compileWordSteps } from './practiceSteps';
 
 export function describeWordCheck(check) {
   if (check.type === 'action') return wordActionLabel(check.action);
@@ -16,8 +17,8 @@ const actionPrompts = {
   zoom: 'Tap the + zoom button in the status bar.',
 };
 
-export function wordPracticeTasks(checks, evidence, filename, grade) {
-  return checks.flatMap((check, index) => {
+export function wordPracticeTasks(checks, evidence, filename, grade, steps) {
+  const checked = checks.map((check, index) => {
     if (check.type === 'action') {
       return [{ target: check.action, text: actionPrompts[check.action] || wordActionLabel(check.action),
         done: evidence.actions.includes(check.action) }];
@@ -32,6 +33,13 @@ export function wordPracticeTasks(checks, evidence, filename, grade) {
     const result = grade?.[index];
     return [{ target: 'check', text: describeWordCheck(check), done: !!result?.correct,
       feedback: result && !result.correct ? result.feedback : '' }];
+  });
+  if (!steps) return checked.flat();
+  return steps.map(({ text, first, end }) => {
+    if (first === end) return { text, instructionOnly: true };
+    const parts = checked.slice(first, end).flat();
+    const pending = parts.find(part => !part.done);
+    return { text, prompt: pending?.text, target: pending?.target, done: !pending, feedback: pending?.feedback };
   });
 }
 
@@ -49,10 +57,12 @@ export async function getWordAssignments(tradeId, params, signal) {
       for (const [position, block] of (page.published_blocks || []).entries()) {
         if (block.type !== 'word' || (params.has('block') && params.get('block') !== block.id)) continue;
         if (!params.has('block') && params.has('template') && params.get('template') !== block.template) continue;
+        const authored = block.checks?.length ? null : compileWordSteps(block.instructions);
         options.push({
           key: [language.id, page.id, block.id].join('/'),
           label: `${language.name} · ${chapter?.name || ''} · Page ${page.page_number} · Activity ${position + 1}`,
-          block,
+          block: authored ? { ...block, checks: authored.checks } : block,
+          steps: authored?.steps,
           publishedAt: page.published_at,
           pageUrl: lessonUrl(language.id, page.id),
           nextUrl: pages[index + 1] ? lessonUrl(language.id, pages[index + 1].id) : null,

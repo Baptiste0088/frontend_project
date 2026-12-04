@@ -109,9 +109,10 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
   const [grade, setGrade] = useState(null);
   const [filename, setFilename] = useState('Untitled.docx');
   const [guideEvidence, setGuideEvidence] = useState({ actions: [], savedName: '' });
-  const tasks = wordPracticeTasks(assignment?.block.checks || [], guideEvidence, filename, grade);
-  const completedCount = tasks.filter(task => task.done).length;
-  const practiceComplete = tasks.length > 0 && completedCount === tasks.length;
+  const tasks = wordPracticeTasks(assignment?.block.checks || [], guideEvidence, filename, grade, assignment?.steps);
+  const checkedTasks = tasks.filter(task => !task.instructionOnly);
+  const completedCount = checkedTasks.filter(task => task.done).length;
+  const practiceComplete = tasks.length > 0 && completedCount === checkedTasks.length;
   const hasGuide = assignment?.block.checks?.some(check => check.type === 'action' || check.type === 'save_as');
   const checksDocument = assignment?.block.checks?.some(check => check.type !== 'action' && check.type !== 'save_as');
   const needsFilename = recordingId || assignment?.block.checks?.some(check => check.type === 'save_as');
@@ -195,15 +196,17 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       }
       if (action === 'progress' || action === 'submit' || action === 'continue') {
         try {
-          const result = assignment
-            ? (await import('../lib/gradeWordDocument')).gradeWordDocument(data.buffer, assignment.block.checks, evidence)
-            : (await import('../lib/studentMarks')).gradeMarksExercise(data.buffer);
+          let result = [];
+          if (!assignment) result = (await import('../lib/studentMarks')).gradeMarksExercise(data.buffer);
+          else if (assignment.block.checks.length) {
+            result = (await import('../lib/gradeWordDocument')).gradeWordDocument(data.buffer, assignment.block.checks, evidence);
+          }
           if (signal.aborted) return;
           if (action !== 'progress' || checkingRevision === revision) setGrade(result);
           else scheduleCheck();
           if (assignment && action !== 'progress') setQuestionOpen(!result.every(row => row.correct));
           setMessage('');
-          if (action === 'continue' && result.length && result.every(item => item.correct)) {
+          if (action === 'continue' && (result.length || assignment?.steps?.length) && result.every(item => item.correct)) {
             try {
               if (!fileKey) throw new Error('No learner storage key');
               await checkedWordFile(fileKey, { file: new Blob([data.buffer]), actions: [...evidence.actions], savedName: evidence.savedName });
@@ -402,7 +405,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       <a href="/" className="office-academy">Global Coding Academy</a>
       {assignment && <button ref={questionToggle} type="button" className="office-question-toggle" aria-controls="practice-question"
         aria-expanded={questionOpen} onClick={() => setQuestionOpen(open => !open)}>
-        {questionOpen ? 'Close tasks' : 'Tasks'}{tasks.length > 0 && ` · ${completedCount}/${tasks.length}`}
+        {questionOpen ? 'Close tasks' : 'Tasks'}{checkedTasks.length > 0 && ` · ${completedCount}/${checkedTasks.length}`}
       </button>}
       <select aria-label="Practice file" value={practice.id} disabled={!!recordingId || !!assignment || status === 'saving'}
         onChange={event => changeFile(exercises.find(item => item.id === event.target.value))}>
@@ -428,8 +431,8 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       {practice.id === marksExercise.id && <button className="office-submit" type="button" disabled={status !== 'ready'}
         onClick={() => exportFile('submit')}>Submit for marking</button>}
       {(assignment || (standaloneHint && practice.id === initial.id)) && <>
-        <button type="button" className="office-submit" data-guide-control="check" disabled={status !== 'ready' || !assignment?.block.checks?.length}
-          onClick={() => exportFile('submit')}>Check result</button>
+        {(!assignment || checkedTasks.length > 0) && <button type="button" className="office-submit" data-guide-control="check" disabled={status !== 'ready' || !assignment?.block.checks?.length}
+          onClick={() => exportFile('submit')}>Check result</button>}
         {assignment && <button type="button" data-guide-control="continue" disabled={status !== 'ready' || !practiceComplete}
           onClick={() => exportFile('continue')}>{assignment.nextUrl ? 'Next page →' : 'Finish practice'}</button>}
       </>}
@@ -447,17 +450,18 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
           <h2 id="practice-question-title">Practice tasks</h2>
           <p className="office-question-lesson">{assignment.label}</p>
           {tasks.length ? <>
-            <p className="office-task-progress" role="status">{completedCount} of {tasks.length} complete</p>
+            {checkedTasks.length > 0 && <p className="office-task-progress" role="status">{completedCount} of {checkedTasks.length} complete</p>}
             <ol className="office-task-list" aria-label="Practice tasks">
               {tasks.map((task, index) => <li key={index} data-complete={task.done}>
                 <span className="office-task-marker" aria-hidden="true">{task.done ? '✓' : index + 1}</span>
-                <div><span className="sr-only">{task.done ? 'Completed. ' : 'Pending. '}</span>{task.text}
+                <div>{task.instructionOnly ? <small className="office-step-note">Instruction</small> :
+                  <span className="sr-only">{task.done ? 'Completed. ' : 'Pending. '}</span>}{task.text}
                   {task.feedback && <small>{task.feedback}</small>}
                 </div>
               </li>)}
             </ol>
-          </> : <p>Your teacher has not published marking requirements for this practice yet. <a href={assignment.pageUrl}>Back to lesson</a></p>}
-          {assignment.block.instructions && <details className="office-task-instructions" open={!tasks.length}>
+          </> : <p>This practice has no steps yet. <a href={assignment.pageUrl}>Back to lesson</a></p>}
+          {assignment.block.instructions && !assignment.steps && <details className="office-task-instructions" open={!tasks.length}>
             <summary>Teacher instructions</summary><p className="office-question-text">{assignment.block.instructions}</p>
           </details>}
         </aside>
@@ -465,7 +469,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       </>}
       <div className="office-editor-pane">
         <section className={`office-stage${usesEditorControls ? ' office-interface-stage' : ''}`} aria-label="Office editor" inert={status === 'saving'} ref={stage} />
-        {hasGuide && <WordPracticeGuide tasks={tasks} stage={stage} status={status} hasNextPage={!!assignment.nextUrl} />}
+        {hasGuide && <WordPracticeGuide tasks={checkedTasks} stage={stage} status={status} hasNextPage={!!assignment.nextUrl} />}
         {usesEditorControls && <div className="office-pan" role="group" aria-label="Scroll the Word editor horizontally">
           <button type="button" onClick={() => stage.current.scrollBy({ left: -stage.current.clientWidth * .8 })}>← Scroll left</button>
           <button type="button" onClick={() => stage.current.scrollBy({ left: stage.current.clientWidth * .8 })}>Scroll right →</button>

@@ -4,6 +4,7 @@ import EnrollmentGate from './EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
 import { getTradeLanguages, lessonHeadingSelector, loadPublishedLanguage } from '../lib/publishedLessons';
 import { practiceUrl, wordActivities, wordChapterId, wordPracticeNumber } from '../lib/wordPractice';
+import { practiceSteps } from '../lib/practiceSteps';
 
 const prepareProfileImage = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -181,9 +182,12 @@ const officeBlockNames = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint
 
 function PracticeBlock({ block, languageId, pageId }) {
   const app = officeBlockNames[block.type];
+  const steps = practiceSteps(block.instructions);
   return <section className="lesson-activity">
     <h3 className="font-bold text-[#155739]">{app ? `${app} practice` : 'Practice'}</h3>
-    {block.instructions && <p className="mt-2 whitespace-pre-wrap">{block.instructions}</p>}
+    {steps.length > 0 && <ol className="mt-2 list-decimal space-y-1 pl-6">
+      {steps.map((step, index) => <li key={index}>{step}</li>)}
+    </ol>}
     {app ? (
       <a className="mt-3 inline-block rounded bg-[#082f55] px-4 py-2 font-bold text-white" target="_blank" rel="noopener noreferrer"
         href={`/compiler/?${new URLSearchParams({ app: block.type, template: block.template, ...(block.type === 'word' ? { language: languageId, page: pageId, block: block.id } : {}) })}`}>Open {app} practice ↗</a>

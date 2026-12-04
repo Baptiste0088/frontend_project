@@ -30,6 +30,7 @@
 .office-task-marker { flex: 0 0 1.35rem; text-align: center; border: 1px solid #889aa5; border-radius: 50%; font-size: .75rem; line-height: 1.25rem; }
 .office-task-list li[data-complete="true"] .office-task-marker { background: #176547; color: white; border-color: #176547; }
 .office-task-list small { display: block; color: #814218; }
+.office-task-list .office-step-note { color: #526673; }
 .office-task-instructions { border-top: 1px solid #cadbd8; margin-top: .85rem; padding-top: .65rem; }
 .office-task-instructions summary { cursor: pointer; font-weight: bold; }
 .office-question-toggle, .office-question-backdrop { display: none; }

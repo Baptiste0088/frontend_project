@@ -75,7 +75,7 @@ export default function WordPracticeGuide({ tasks, stage, status, hasNextPage })
     ? { target: 'continue', text: hasNextPage ? 'Choose Next page to continue your lesson.' : 'Choose Finish practice to return to your lesson.' }
     : tasks[index];
   const needsLayout = useHighlightedControl(stage, visible && status === 'ready' ? step.target : null);
-  let text = step.text;
+  let text = step.prompt || step.text;
   if (step.target === 'check') text = 'Complete the text and formatting task, then choose Check result.';
   if (needsLayout) text = 'Open the Layout tab to find Colors.';
   if (status === 'opening') text = 'Opening your Word document…';
