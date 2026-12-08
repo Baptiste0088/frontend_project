@@ -787,6 +787,8 @@ export default function LandingPage() {
                 const publishedPages = packagePages[chapter.id] || [];
                 const hasHeadings = publishedPages.some(page => page.headings.length > 0);
                 const expanded = hasHeadings && expandedChapter === chapter.id;
+                const chapterProgress = progress?.chapters[chapter.id];
+                const completed = chapterProgress?.total > 0 && chapterProgress.completed === chapterProgress.total;
                 return (
                   <div key={chapter.id} className={`border-b text-[13px] leading-[1.4] font-normal ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
                     <button
@@ -799,7 +801,14 @@ export default function LandingPage() {
                       className={`flex min-h-11 w-full items-baseline gap-2 px-3 py-2 text-left font-bold transition disabled:pointer-events-none md:min-h-9 ${darkMode ? 'text-white hover:bg-slate-800' : 'text-[#082f55] hover:bg-slate-100'}`}
                       aria-expanded={hasHeadings ? expanded : undefined}
                     >
-                      <span className="min-w-0 flex-1 wrap-anywhere">{chapter.name}{progress?.chapters[chapter.id]?.total > 0 && progress.chapters[chapter.id].completed === progress.chapters[chapter.id].total && <span className="ml-2 text-emerald-700" aria-label="Chapter completed">✓ Done</span>}</span>
+                      <span className="min-w-0 flex-1 wrap-anywhere">{chapter.name}</span>
+                      {completed && (
+                        <svg className="shrink-0 self-center" width="18" height="18" viewBox="0 0 20 20" role="img" aria-label="Chapter completed">
+                          <title>Chapter completed</title>
+                          <circle cx="10" cy="10" r="9" fill="#dcfce7" />
+                          <path d="m5.5 10 3 3 6-6" fill="none" stroke="#166534" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
                       {hasHeadings && <span className="shrink-0" aria-hidden="true">{expanded ? '▾' : '▸'}</span>}
                     </button>
                     {expanded && <div className={darkMode ? 'bg-slate-950' : 'bg-white'}>
