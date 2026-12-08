@@ -46,6 +46,10 @@
 .wl-status span:first-child{margin-right:auto}
 .wl-status select{min-height:26px;font-size:12px;padding:2px}
 .wl-review{margin:15px 0 8px}
+.wl-guide{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .65rem;padding:.65rem .85rem;margin-bottom:.75rem;color:#123c36;background:#eff9f6;border-left:3px solid #16806c}
+.wl-guide p{margin:0;flex-basis:100%}
+@media screen{.word-lab [data-office-guide-target]{outline:3px solid #006959!important;outline-offset:-3px;box-shadow:inset 0 0 0 5px #ffdc75}}
+@media print{.wl-guide{display:none}}
 .wl-review button:first-child{background:#146657;color:#fff;border-color:#146657}
 .wl-review button:first-child:hover{background:#0b4a3e}
 .wl-checks{padding:12px 15px;margin:8px 0;background:white;border:1px solid var(--edge);border-radius:6px}

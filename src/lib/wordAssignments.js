@@ -61,6 +61,14 @@ export async function getAssignments(tradeId, params, signal) {
         if (!params.has('block') && params.has('template') && params.get('template') !== block.template) continue;
         const authored = block.type === 'word' && !block.checks?.length ? compileWordSteps(block.instructions) : null;
         const position = page.published_blocks.findIndex(item => item.id === block.id);
+          const lesson = page.published_blocks[position - 1];
+          let expectedResult = '';
+          if (block.type === 'excel' && lesson?.type === 'rich_text') {
+            const doc = new DOMParser().parseFromString(lesson.content || '', 'text/html');
+            const heading = [...doc.querySelectorAll('h2,h3,h4')].find(node => /^check your work$/i.test(node.textContent.trim()));
+            const answer = heading?.nextElementSibling;
+            if (answer?.matches('p,ul,ol')) expectedResult = answer.textContent.trim();
+          }
         const preview = params.get('preview');
         const suffix = preview ? '&preview=' + encodeURIComponent(preview) : '';
         const nextPractice = activities[activityIndex + 1];
@@ -69,7 +77,7 @@ export async function getAssignments(tradeId, params, signal) {
           pageId: page.id, languageId: language.id, preview,
           label: `${language.name} · ${chapter?.name || ''} · Page ${page.page_number} · Activity ${position + 1}`,
           block: authored ? { ...block, checks: authored.checks } : block,
-          steps: authored?.steps,
+            steps: authored?.steps, expectedResult,
           publishedAt: page.published_at,
           pageUrl: lessonUrl(language.id, page.id) + suffix,
           nextLabel: nextPractice ? 'next practice' : 'next page',

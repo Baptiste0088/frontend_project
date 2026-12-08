@@ -11,6 +11,12 @@ const wordNamespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/m
 const title = 'Student marks';
 const targetSize = 24;
 
+export const marksExerciseSteps = [
+  `Select the “${title}” title and set its font color to Red (#FF0000).`,
+  `Select the whole title and change its font size to ${targetSize} pt.`,
+  ...students.map(({ name }) => `In the Total cell for ${name}, type the sum of the three subject marks.`),
+];
+
 export function createMarksExercise() {
   function row(values, header = false) {
     return new TableRow({

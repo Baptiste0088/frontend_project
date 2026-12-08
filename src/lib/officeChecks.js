@@ -18,13 +18,29 @@ export function officeRules(type, steps) {
   });
 }
 
-export function gradeOfficeSteps(buffer, type, rules) {
-  const files = unzipSync(new Uint8Array(buffer), { filter: f => /^(xl\/(sharedStrings|worksheets\/sheet\d+)|ppt\/slides\/slide\d+)\.xml$/.test(f.name) });
+export function gradeOfficeSteps(buffer, type, rules, expectedResult = '') {
+  const files = unzipSync(new Uint8Array(buffer), { filter: f => /^(xl\/(sharedStrings|workbook|worksheets\/sheet\d+)\.xml|xl\/_rels\/workbook\.xml\.rels|ppt\/slides\/slide\d+\.xml)$/.test(f.name) });
   const xml = bytes => new DOMParser().parseFromString(strFromU8(bytes), 'application/xml');
   const nodes = (node, name) => Array.from(node.getElementsByTagNameNS('*', name));
   const text = node => nodes(node,'t').map(x => x.textContent).join('');
   const strings = files['xl/sharedStrings.xml'] ? nodes(xml(files['xl/sharedStrings.xml']), 'si').map(text) : [];
   const cells = new Map();
+  const references = new Set(expectedResult.match(/\b[A-Z]{1,3}[1-9]\d*\b/g) || []);
+  const examples = [];
+  const sheetNames = new Map();
+  if (files['xl/workbook.xml'] && files['xl/_rels/workbook.xml.rels']) {
+    const relationships = new Map(nodes(xml(files['xl/_rels/workbook.xml.rels']), 'Relationship').map(rel => {
+      const path = rel.getAttribute('Target') || '';
+      return [rel.getAttribute('Id'), path.startsWith('/') ? path.slice(1) : 'xl/' + path];
+    }));
+    for (const sheet of nodes(xml(files['xl/workbook.xml']), 'sheet')) {
+      sheetNames.set(relationships.get(sheet.getAttribute('r:id')), sheet.getAttribute('name'));
+    }
+  }
+  const referenced = [];
+  const calculated = [];
+  let filledCells = 0;
+  let formulas = 0;
   const titles = [];
   for (const [name, bytes] of Object.entries(files)) {
     if (type === 'excel' && name.includes('/worksheets/')) {
@@ -32,7 +48,14 @@ export function gradeOfficeSteps(buffer, type, rules) {
         const address = cell.getAttribute('r');
         const v = nodes(cell,'v')[0]?.textContent;
         const formula = nodes(cell,'f')[0]?.textContent;
-        const value = cell.getAttribute('t') === 's' ? strings[Number(v)] : cell.getAttribute('t') === 'inlineStr' ? text(cell) : v;
+        const value = cell.getAttribute('t') === 's' ? strings[parseInt(v, 10)] : cell.getAttribute('t') === 'inlineStr' ? text(cell) : v;
+        if (formula || value?.trim()) filledCells++;
+        if (formula) formulas++;
+        const group = references.has(address) ? referenced : formula ? calculated : examples;
+        if ((formula || value?.trim()) && group.length < 6) {
+          const sheet = sheetNames.size > 1 && sheetNames.get(name);
+          group.push({ address: sheet ? sheet + '!' + address : address, value: value || '', formula });
+        }
         if (!cells.has(address)) cells.set(address, []);
         cells.get(address).push(value, ...(formula ? ['=' + formula] : []));
       }
@@ -42,5 +65,6 @@ export function gradeOfficeSteps(buffer, type, rules) {
       }
     }
   }
-  return rules.map(rule => !rule ? null : rule.cell ? cells.get(rule.cell)?.includes(rule.value) || false : titles.includes(rule.title));
+  const steps = rules.map(rule => !rule ? null : rule.cell ? cells.get(rule.cell)?.includes(rule.value) || false : titles.includes(rule.title));
+  return { steps, filledCells, formulas, sample: [...referenced, ...calculated, ...examples].slice(0, 6) };
 }
