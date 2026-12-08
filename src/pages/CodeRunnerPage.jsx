@@ -2,15 +2,8 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PracticeEntry from '../components/PracticeEntry';
 import { finishPractice, instructionList } from '../lib/learning';
+import { compilers, runProgram } from '../lib/runProgram';
 import './office-practice.css';
-
-const compilers = {
-  java: { name: 'Java', compiler: 'openjdk-jdk-21+35' },
-  clang: { name: 'C', compiler: 'gcc-13.2.0-c' },
-  clangpp: { name: 'C++', compiler: 'gcc-13.2.0' },
-  python: { name: 'Python', compiler: 'cpython-3.12.16' },
-  quickjs: { name: 'JavaScript', compiler: 'nodejs-20.17.0' },
-};
 
 function readRunnerPayload() {
   const runId = new URLSearchParams(window.location.search).get('run');
@@ -50,27 +43,13 @@ function Runner({ assignment, saved }) {
     setFailed(false);
     setResult('Running…');
     try {
-      const response = await fetch('https://wandbox.org/api/compile.json', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, compiler: compilers[language].compiler, stdin, save: false,
-          ...(language === 'java' ? {
-            code: 'class Wandbox { public static void main(String[] args) throws Exception { Main.main(args); } }',
-            codes: [{ file: 'Main.java', code }],
-          } : {}) }),
-      });
-      const output = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(output.message || 'The code runner is unavailable.');
-      const sections = [
-        output.compiler_message || output.compiler_error,
-        output.program_message || [output.program_output, output.program_error].filter(Boolean).join('\n'),
-      ].filter(Boolean);
-      const didFail = String(output.status) !== '0' || Boolean(output.signal);
+      const output = await runProgram(language, code, stdin);
+      const didFail = !output.success;
       const expected = payload.output?.trim();
-      const mismatch = expected && (output.program_output || '').trim() !== expected;
+      const mismatch = !didFail && expected && output.stdout.trim() !== expected;
       setPassed(!didFail && !mismatch);
       setFailed(didFail || Boolean(mismatch));
-      setResult((mismatch ? 'Output differs from the expected result.\n' : '') + (sections.join('\n') || (didFail ? 'The program finished with an error.' : 'Program finished successfully with no output.')));
+      setResult((mismatch ? 'Output differs from the expected result.\n' : '') + (output.diagnostics || (didFail ? 'The program finished with an error.' : 'Program finished successfully with no output.')));
     } catch (error) {
       setFailed(true);
       setResult(error.message || 'Unable to run the code.');
