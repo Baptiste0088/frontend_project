@@ -1,0 +1,72 @@
+import { practiceSteps } from './practiceSteps';
+import { wordActivities, wordChapterId, wordPracticeNumber } from './wordPractice';
+
+export async function learningRequest(path, options = {}) {
+  const { API_BASE_URL } = await import('./api');
+  const token = localStorage.getItem('gcaAuthToken');
+  const response = await fetch(API_BASE_URL + '/api/learning/' + path, {
+    ...options, headers: { Authorization: 'Bearer ' + (token || '') },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : data.message || 'The learning service is unavailable. Please try again.');
+  return data;
+}
+
+export function previewKey(path) {
+  return [path.occupation_id, path.level_id, path.trade_id].join('/');
+}
+
+export async function practiceTrade(params, enrollment, signal) {
+  if (!params.has('preview')) return enrollment?.trade_id;
+  const { paths } = await learningRequest('admin/curriculum', { signal });
+  const selected = paths.find(path => path.trade_id && previewKey(path) === params.get('preview'));
+  if (!selected) throw new Error('Choose an available trade in the admin preview.');
+  return selected.trade_id;
+}
+
+export function exercisesOnPage(page, languageName) {
+  const blocks = page.published_blocks || [];
+  const activities = [];
+  for (const [index, block] of blocks.entries()) {
+    if (!['word', 'excel', 'powerpoint', 'code', 'practice'].includes(block.type)) continue;
+    if (block.type === 'code' && blocks[index + 1]?.type === 'practice') continue;
+    const legacy = page.chapter_id === wordChapterId && wordPracticeNumber(block);
+    if (legacy) {
+      activities.push({ ...block, type: 'word', template: 'club-notice', instructions: wordActivities[legacy - 1].steps.join('\n'), checks: [] });
+      continue;
+    }
+    const starter = block.type === 'code' ? block : block.type === 'practice' && blocks[index - 1]?.type === 'code' ? blocks[index - 1] : null;
+    if (starter) {
+      activities.push({ ...block, app: 'code', starter, instructions: block.instructions || 'Run the program and inspect its result.' });
+    } else if (block.type === 'practice' && languageName?.trim().toLowerCase() === 'java') {
+      const markup = blocks.slice(0, index).filter(item => item.type === 'rich_text').map(item => item.content).join('');
+      const sample = new DOMParser().parseFromString(markup, 'text/html').querySelector('pre code');
+      activities.push({ ...block, app: 'code', starter: { language: 'java', code: sample?.textContent || '', output: '' } });
+    } else activities.push(block);
+  }
+  return activities;
+}
+
+export function practiceLink(block, language, page, preview) {
+  const app = block.app || block.type;
+  const params = new URLSearchParams({ app, language, page, block: block.id });
+  if (block.template) params.set('template', block.template);
+  if (preview) params.set('preview', preview);
+  return (['code', 'practice'].includes(app) ? '/code-runner?' : '/compiler/?') + params;
+}
+
+export async function finishPractice(assignment, work, details) {
+  if (assignment.preview) return;
+  const form = new FormData();
+  form.append('work', work, 'exercise');
+  form.append('details', JSON.stringify({ ...details, owner: assignment.owner }));
+  const query = new URLSearchParams({ language_id: assignment.languageId });
+  if (assignment.publishedAt) query.set('published_at', assignment.publishedAt);
+  await learningRequest('pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +
+    encodeURIComponent(assignment.block.id) + '/submission?' + query, { method: 'PUT', body: form });
+  try { localStorage.setItem('gcaPracticeUpdated', crypto.randomUUID()); } catch { /* Focus also refreshes progress. */ }
+}
+
+export function instructionList(block) {
+  return practiceSteps(block.instructions || '');
+}

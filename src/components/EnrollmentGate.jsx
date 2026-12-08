@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import logo from '../assets/logo.jpeg';
 import { API_BASE_URL } from '../lib/api';
 
+const inputClass = 'w-full rounded-lg border border-slate-300 px-4 py-3.5 font-normal outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100';
+
 const initialForm = {
   learner_type: '', full_name: '', email: '', student_id_type: 'SDMS', student_id_number: '', student_id_confirmation: '',
   occupation_id: '', level_id: '', trade_id: '', user_uuid: '',
@@ -27,6 +29,7 @@ export default function EnrollmentGate({ initialName = '', onEnrolled, onClose }
   const [step, setStep] = useState(0);
   const [form, setForm] = useState({ ...initialForm, full_name: initialName });
   const [loginStep, setLoginStep] = useState(0);
+  const [adminLogin, setAdminLogin] = useState(false);
   const [loginForm, setLoginForm] = useState({ login: '', name: '' });
   const [occupations, setOccupations] = useState([]);
   const [levels, setLevels] = useState([]);
@@ -129,8 +132,18 @@ export default function EnrollmentGate({ initialName = '', onEnrolled, onClose }
     setError('');
     try {
       if (loginStep === 0) {
-        await apiRequest('/api/enrollments/identify', { method: 'POST', body: JSON.stringify({ login: loginForm.login }) });
+        const identified = await apiRequest('/api/enrollments/identify', { method: 'POST', body: JSON.stringify({ login: loginForm.login }) });
+        setAdminLogin(Boolean(identified.requires_password));
+        setLoginForm(current => ({ ...current, name: '', password: '' }));
         setLoginStep(1);
+        return;
+      }
+      if (adminLogin) {
+        const { user, token } = await apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({ login: loginForm.login, password: loginForm.password }) });
+        localStorage.setItem('gcaAuthToken', token);
+        localStorage.setItem('gcaUser', JSON.stringify(user));
+        localStorage.removeItem('gcaEnrollment');
+        onEnrolled(null, user);
         return;
       }
       const payload = await apiRequest('/api/enrollments/login', { method: 'POST', body: JSON.stringify(loginForm) });
@@ -155,7 +168,7 @@ export default function EnrollmentGate({ initialName = '', onEnrolled, onClose }
       localStorage.setItem('gcaAuthToken', payload.token);
       localStorage.setItem('gcaUser', JSON.stringify(payload.user));
       localStorage.setItem('gcaEnrollment', JSON.stringify(enrollment));
-      onEnrolled(enrollment);
+      onEnrolled(enrollment, payload.user);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -171,7 +184,7 @@ export default function EnrollmentGate({ initialName = '', onEnrolled, onClose }
   };
 
   const enrollmentField = () => {
-    const inputClass = 'w-full rounded-lg border border-slate-300 px-4 py-3.5 font-normal outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100';
+
     if (step === 0) return <fieldset className="grid gap-3"><legend className="mb-2 text-sm font-bold text-slate-700">Are you currently a student?</legend>{[['STUDENT', 'I am a student', 'Use your Index or SDMS number.'], ['NON_STUDENT', 'I am not a student', 'Use your phone number.']].map(([value, title, description]) => <button autoFocus={value === 'STUDENT'} key={value} type="button" onClick={() => setForm((current) => ({ ...current, learner_type: value, student_id_type: value === 'NON_STUDENT' ? 'PHONE' : (requiresIndexNumber ? 'INDEX' : 'SDMS'), student_id_number: '', student_id_confirmation: '' }))} className={`rounded-xl border-2 p-4 text-left transition ${form.learner_type === value ? 'border-blue-700 bg-blue-50' : 'border-slate-200 hover:border-blue-300'}`}><strong className="block text-[#082f55]">{title}</strong><span className="mt-1 block text-sm font-normal text-slate-500">{description}</span></button>)}</fieldset>;
     if (step === 1) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your full name?<input autoFocus className={inputClass} value={form.full_name} onChange={(event) => setForm((current) => ({ ...current, full_name: event.target.value }))} placeholder="Enter your full name" /></label>;
     if (step === 2) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your email address?<input autoFocus type="email" className={inputClass} value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} placeholder="Enter your real email address" autoComplete="email" /><span className="text-xs font-normal text-slate-500">You can also use this email to log in.</span></label>;
@@ -192,7 +205,7 @@ export default function EnrollmentGate({ initialName = '', onEnrolled, onClose }
         <section className="relative flex flex-col justify-center p-6 sm:p-10">
           {onClose && <button type="button" className="absolute right-5 top-5 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-xl text-slate-600 hover:bg-slate-200" onClick={onClose} aria-label="Close" title="Back to sample lesson">×</button>}
           {mode === 'choose' && <div className="mx-auto w-full max-w-md"><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Choose an option</p><h2 className="mt-2 text-2xl font-black text-[#082f55]">How would you like to continue?</h2><div className="mt-8 grid gap-4"><button type="button" onClick={() => chooseMode('enroll')} className="rounded-xl bg-[#ffd700] px-5 py-4 text-left font-black text-[#082f55]">Enroll as a new learner <span className="float-right">→</span></button><button type="button" onClick={() => chooseMode('login')} className="rounded-xl border-2 border-[#082f55] px-5 py-4 text-left font-black text-[#082f55]">Login to my account <span className="float-right">→</span></button></div></div>}
-          {mode === 'login' && <form className="mx-auto grid w-full max-w-md gap-5" onSubmit={submitLogin}><div><button type="button" onClick={() => { if (loginStep === 1) { setLoginStep(0); setError(''); } else chooseMode('choose'); }} className="mb-5 text-sm font-bold text-blue-700">← Back</button><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Learner login</p><h2 className="mt-2 text-2xl font-black text-[#082f55]">{loginStep === 0 ? 'Enter your login' : 'Confirm one of your names'}</h2><p className="mt-2 text-sm text-slate-500">{loginStep === 0 ? 'Use your username, email, Index number, SDMS number, or phone number.' : 'Enter either your first name or last name exactly as it appears in your enrollment.'}</p></div>{error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</div>}{loginStep === 0 ? <label className="grid gap-2 text-sm font-bold text-slate-700">Username, email, student number, or phone number<input autoFocus className="rounded-lg border border-slate-300 px-4 py-3.5 font-normal outline-none focus:border-blue-600" value={loginForm.login} onChange={(event) => setLoginForm((current) => ({ ...current, login: event.target.value }))} placeholder="Username, email, Index, SDMS, or phone" required /></label> : <label className="grid gap-2 text-sm font-bold text-slate-700">First name or last name<input autoFocus className="rounded-lg border border-slate-300 px-4 py-3.5 font-normal outline-none focus:border-blue-600" value={loginForm.name} onChange={(event) => setLoginForm((current) => ({ ...current, name: event.target.value }))} placeholder="Enter one name" required /></label>}<button type="submit" disabled={submitting} className="rounded-lg bg-[#082f55] px-5 py-3.5 font-black text-white disabled:opacity-60">{submitting ? 'Checking…' : (loginStep === 0 ? 'Continue' : 'Login')}</button></form>}
+          {mode === 'login' && <form className="mx-auto grid w-full max-w-md gap-5" onSubmit={submitLogin}><div><button type="button" onClick={() => { if (loginStep === 1) { setLoginStep(0); setError(''); } else chooseMode('choose'); }} className="mb-5 text-sm font-bold text-blue-700">← Back</button><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Learner login</p><h2 className="mt-2 text-2xl font-black text-[#082f55]">{loginStep === 0 ? 'Enter your login' : adminLogin ? 'Administrator sign in' : 'Confirm one of your names'}</h2><p className="mt-2 text-sm text-slate-500">{loginStep === 0 ? 'Use your username, email, Index number, SDMS number, or phone number.' : adminLogin ? 'Enter the password for your administrator account.' : 'Enter either your first name or last name exactly as it appears in your enrollment.'}</p></div>{error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</div>}{loginStep === 0 ? <label className="grid gap-2 text-sm font-bold text-slate-700">Username, email, student number, or phone number<input autoFocus className="rounded-lg border border-slate-300 px-4 py-3.5 font-normal outline-none focus:border-blue-600" value={loginForm.login} onChange={(event) => setLoginForm((current) => ({ ...current, login: event.target.value }))} placeholder="Username, email, Index, SDMS, or phone" required /></label> : adminLogin ? <label className="grid gap-2 text-sm font-bold text-slate-700">Password<input autoFocus type="password" autoComplete="current-password" className={inputClass} value={loginForm.password || ''} onChange={e => setLoginForm({ ...loginForm, password: e.target.value })} required /></label> : <label className="grid gap-2 text-sm font-bold text-slate-700">First name or last name<input autoFocus className="rounded-lg border border-slate-300 px-4 py-3.5 font-normal outline-none focus:border-blue-600" value={loginForm.name} onChange={(event) => setLoginForm((current) => ({ ...current, name: event.target.value }))} placeholder="Enter one name" required /></label>}<button type="submit" disabled={submitting} className="rounded-lg bg-[#082f55] px-5 py-3.5 font-black text-white disabled:opacity-60">{submitting ? 'Checking…' : (loginStep === 0 ? 'Continue' : 'Login')}</button></form>}
           {mode === 'enroll' && <form className="mx-auto w-full max-w-md" onSubmit={submitEnrollment}><div className="mb-7"><div className="mb-4 flex items-center justify-between text-xs font-bold text-slate-500"><span>Step {step + 1} of {enrollmentSteps.length}</span><span>{enrollmentSteps[step]}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#ffd700] transition-all" style={{ width: `${((step + 1) / enrollmentSteps.length) * 100}%` }} /></div><h2 className="mt-6 text-2xl font-black text-[#082f55]">Complete your enrollment</h2></div>{error && <div className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</div>}{loading ? <p className="rounded-lg bg-slate-50 p-5 text-slate-600">Loading…</p> : enrollmentField()}<div className="mt-8 flex gap-3"><button type="button" onClick={goBack} className="rounded-lg border border-slate-300 px-5 py-3 font-bold text-slate-700">← Back</button>{step < enrollmentSteps.length - 1 ? <button type="button" onClick={goNext} disabled={loadingOptions} className="ml-auto rounded-lg bg-[#ffd700] px-6 py-3 font-black text-[#082f55] disabled:opacity-60">Next →</button> : <button type="submit" disabled={submitting} className="ml-auto rounded-lg bg-[#ffd700] px-6 py-3 font-black text-[#082f55] disabled:opacity-60">{submitting ? 'Enrolling…' : 'Enroll and start'}</button>}</div></form>}
         </section>
       </div>

@@ -1,0 +1,46 @@
+import { strFromU8, unzipSync } from 'fflate';
+
+// Only infer a check when the entire instruction describes one observable result.
+export function officeRules(type, steps) {
+  return steps.map(text => {
+    const line = text.trim().replace(/[.]$/, '');
+    if (type === 'excel') {
+      const match = /^(?:type|enter|put)\s+(.+?)\s+in\s+([A-Z]{1,3}[1-9]\d*)$/i.exec(line)
+        || (() => { const m = /^in\s+([A-Z]{1,3}[1-9]\d*)[,:]?\s+(?:type|enter|put)\s+(.+)$/i.exec(line); return m && [m[0],m[2],m[1]]; })();
+      if (match && !/\b(and|then|respectively|in row)\b/i.test(match[1]))
+        return { cell: match[2].toUpperCase(), value: match[1].replace(/^["“](.*)["”]$/, '$1') };
+    }
+    if (type === 'powerpoint') {
+      const m = /^(?:add|create) (?:a |a new )?slide (?:titled|named) (.+)$/i.exec(line);
+      if (m && !/\b(and|then)\b/i.test(m[1])) return { title: m[1].replace(/^["“](.*)["”]$/, '$1') };
+    }
+    return null;
+  });
+}
+
+export function gradeOfficeSteps(buffer, type, rules) {
+  const files = unzipSync(new Uint8Array(buffer), { filter: f => /^(xl\/(sharedStrings|worksheets\/sheet\d+)|ppt\/slides\/slide\d+)\.xml$/.test(f.name) });
+  const xml = bytes => new DOMParser().parseFromString(strFromU8(bytes), 'application/xml');
+  const nodes = (node, name) => Array.from(node.getElementsByTagNameNS('*', name));
+  const text = node => nodes(node,'t').map(x => x.textContent).join('');
+  const strings = files['xl/sharedStrings.xml'] ? nodes(xml(files['xl/sharedStrings.xml']), 'si').map(text) : [];
+  const cells = new Map();
+  const titles = [];
+  for (const [name, bytes] of Object.entries(files)) {
+    if (type === 'excel' && name.includes('/worksheets/')) {
+      for (const cell of nodes(xml(bytes), 'c')) {
+        const address = cell.getAttribute('r');
+        const v = nodes(cell,'v')[0]?.textContent;
+        const formula = nodes(cell,'f')[0]?.textContent;
+        const value = cell.getAttribute('t') === 's' ? strings[Number(v)] : cell.getAttribute('t') === 'inlineStr' ? text(cell) : v;
+        if (!cells.has(address)) cells.set(address, []);
+        cells.get(address).push(value, ...(formula ? ['=' + formula] : []));
+      }
+    } else if (type === 'powerpoint' && name.startsWith('ppt/')) {
+      for (const shape of nodes(xml(bytes),'sp')) {
+        if (['title','ctrTitle'].includes(nodes(shape,'ph')[0]?.getAttribute('type'))) titles.push(text(shape).trim());
+      }
+    }
+  }
+  return rules.map(rule => !rule ? null : rule.cell ? cells.get(rule.cell)?.includes(rule.value) || false : titles.includes(rule.title));
+}

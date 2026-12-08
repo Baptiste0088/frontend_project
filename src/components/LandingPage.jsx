@@ -3,7 +3,9 @@ import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
 import { getTradeLanguages, lessonHeadingSelector, loadPublishedLanguage } from '../lib/publishedLessons';
-import { practiceUrl, wordActivities, wordChapterId, wordPracticeNumber } from '../lib/wordPractice';
+import { exercisesOnPage, practiceLink, previewKey } from '../lib/learning';
+import { CurriculumFilters } from './LearningScope';
+import { useAdminPreview, usePracticeProgress } from '../lib/learningScope';
 import { practiceSteps } from '../lib/practiceSteps';
 
 const prepareProfileImage = (file) => new Promise((resolve, reject) => {
@@ -180,28 +182,15 @@ function curriculumTradeKey(enrollment) {
 
 const officeBlockNames = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint' };
 
-function PracticeBlock({ block, languageId, pageId }) {
-  const app = officeBlockNames[block.type];
+function PracticeBlock({ block, languageId, pageId, preview, done }) {
+  const name = officeBlockNames[block.type] || (block.starter ? 'Coding' : 'Written');
   const steps = practiceSteps(block.instructions);
   return <section className="lesson-activity">
-    <h3 className="font-bold text-[#155739]">{app ? `${app} practice` : 'Practice'}</h3>
-    {steps.length > 0 && <ol className="mt-2 list-decimal space-y-1 pl-6">
-      {steps.map((step, index) => <li key={index}>{step}</li>)}
-    </ol>}
-    {app ? (
-      <a className="mt-3 inline-block rounded bg-[#082f55] px-4 py-2 font-bold text-white" target="_blank" rel="noopener noreferrer"
-        href={`/compiler/?${new URLSearchParams({ app: block.type, template: block.template, ...(block.type === 'word' ? { language: languageId, page: pageId, block: block.id } : {}) })}`}>Open {app} practice ↗</a>
-    ) : (
-      <>
-        <label className="mt-3 block text-sm font-semibold">Your practice notes
-          <textarea rows={3} className="mt-1 block w-full rounded border border-slate-300 p-2 font-normal" />
-        </label>
-        {block.answer && <details className="mt-3">
-          <summary className="cursor-pointer font-semibold text-[#082f55]">Show sample answer</summary>
-          <p className="mt-2 whitespace-pre-wrap">{block.answer}</p>
-        </details>}
-      </>
-    )}
+    <h3 className="font-bold text-[#155739]">{name} practice {done && <span>✓ Completed</span>}</h3>
+    {block.starter && <pre className="overflow-auto"><code>{block.starter.code}</code></pre>}
+    {steps.length > 0 && <ol className="mt-2 list-decimal space-y-1 pl-6">{steps.map((step, i) => <li key={i}>{step}</li>)}</ol>}
+    <a className="mt-3 inline-block rounded bg-[#082f55] px-4 py-2 font-bold text-white" target="_blank" rel="noopener noreferrer"
+      href={practiceLink(block, languageId, pageId, preview)}>{block.starter ? 'Run code' : 'Open ' + name + ' practice'} ↗</a>
   </section>;
 }
 
@@ -479,7 +468,7 @@ export default function LandingPage() {
       return null;
     }
   });
-  const [enrollment, setEnrollment] = useState(() => {
+  const [savedEnrollment, setEnrollment] = useState(() => {
     try {
       const storedEnrollment = localStorage.getItem('gcaEnrollment');
       return storedEnrollment ? JSON.parse(storedEnrollment) : null;
@@ -487,6 +476,16 @@ export default function LandingPage() {
       return null;
     }
   });
+  const isAdmin = profileUser?.role === 'Admin' && Boolean(localStorage.getItem('gcaAuthToken'));
+  const preview = useAdminPreview(isAdmin);
+  const previewId = preview.path ? previewKey(preview.path) : '';
+  const enrollment = isAdmin ? {
+    full_name: [profileUser.first_name, profileUser.last_name].filter(Boolean).join(' ') || profileUser.username,
+    trade_id: preview.path?.trade_id, occupation_name: preview.path?.occupation,
+    level_name: preview.path?.level, trade_name: preview.path?.trade,
+  } : savedEnrollment;
+  const progressState = usePracticeProgress(!isAdmin && enrollment && (enrollment.user_uuid || enrollment.id || profileUser?.uuid));
+  const progress = progressState?.data;
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
@@ -495,16 +494,17 @@ export default function LandingPage() {
   const [weeklyBestLearners, setWeeklyBestLearners] = useState([]);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [selectedLearningPath, setSelectedLearningPath] = useState('word');
-  const [packageLanguages, setPackageLanguages] = useState([]);
-  const [packageChapters, setPackageChapters] = useState({});
-  const [packagePages, setPackagePages] = useState({});
+  const [catalog, setCatalog] = useState(null);
+  const tradeId = enrollment?.trade_id;
+  const hasLearningAccess = Boolean(enrollment);
+  const currentCatalog = catalog?.tradeId === tradeId ? catalog : null;
+  const packageLoading = Boolean(tradeId && !currentCatalog);
+  const { languages: packageLanguages = [], chapters: packageChapters = {}, pages: packagePages = {}, error: packageError = '' } = currentCatalog || {};
   const [selectedPackageLanguage, setSelectedPackageLanguage] = useState('');
   const [expandedChapter, setExpandedChapter] = useState('');
   const [pageSelection, setPageSelection] = useState({ pageId: '' });
   const selectedPackagePage = pageSelection.pageId;
   const publishedPageRef = useRef(null);
-  const [packageLoading, setPackageLoading] = useState(true);
-  const [packageError, setPackageError] = useState('');
   const [_selectedLevel, setSelectedLevel] = useState(1);
   const [selectedLesson, setSelectedLesson] = useState({ levelId: 1, type: 'overview', index: 0 });
   const [_expandedTocLevel, setExpandedTocLevel] = useState(1);
@@ -532,26 +532,17 @@ export default function LandingPage() {
   ));
   const previousPage = currentPageIndex > 0 ? lessonPages[currentPageIndex - 1] : null;
   const nextPage = currentPageIndex < lessonPages.length - 1 ? lessonPages[currentPageIndex + 1] : null;
-  const totalLessonItems = levels.reduce((total, level) => total + 1 + level.concepts.length + level.steps.length, 0);
-  const completedPreviousItems = levels
-    .filter((level) => level.id < selectedLesson.levelId)
-    .reduce((total, level) => total + 1 + level.concepts.length + level.steps.length, 0);
-  const currentItemPosition = selectedLesson.type === 'overview'
-    ? 1
-    : selectedLesson.type === 'concept'
-      ? 2 + selectedLesson.index
-      : 2 + activeLevel.concepts.length + selectedLesson.index;
-  const progressPercentage = Math.round(((completedPreviousItems + currentItemPosition) / totalLessonItems) * 100);
   const accountName = [profileUser?.first_name, profileUser?.last_name].filter(Boolean).join(' ') || profileUser?.name || profileUser?.username || '';
   const fullName = enrollment?.full_name || 'Sample learner';
   const occupation = enrollment?.occupation_name || 'Choose occupation';
   const enrolledLevel = enrollment?.level_name || 'Choose level';
   const enrolledTrade = enrollment?.trade_name || 'Choose trade';
-  const displayedProgress = enrollment ? progressPercentage : 0;
+  const displayedProgress = progress ? (progress.total ? Math.floor(100 * progress.completed / progress.total) : 0) : null;
   const profileImage = profileImageUrl(profileUser?.profile_image || profileUser?.profileImage || profileUser?.avatar_url) || logo;
   const selectedLanguageChapters = packageChapters[selectedPackageLanguage] || [];
   const publishedLessonPages = selectedLanguageChapters.flatMap((chapter) => packagePages[chapter.id] || []);
   const activePackagePage = Object.values(packagePages).flat().find((page) => page.id === selectedPackagePage);
+  const activities = activePackagePage ? exercisesOnPage(activePackagePage, packageLanguages.find(item => item.id === selectedPackageLanguage)?.name) : [];
   const showEmptyLesson = enrollment && !activePackagePage && (!enrollment.trade_id || !packageLoading);
   const activePackagePageIndex = publishedLessonPages.findIndex((page) => page.id === selectedPackagePage);
   const previousPackagePage = activePackagePageIndex > 0 ? publishedLessonPages[activePackagePageIndex - 1] : null;
@@ -567,7 +558,7 @@ export default function LandingPage() {
   }, [pageSelection]);
 
   useEffect(() => {
-    if (enrollment) return;
+    if (hasLearningAccess) return;
     let cancelled = false;
     fetch(`${API_BASE_URL}/api/learners/weekly-best`)
       .then(async (response) => {
@@ -577,20 +568,19 @@ export default function LandingPage() {
       })
       .catch(() => { if (!cancelled) setWeeklyBestLearners([]); });
     return () => { cancelled = true; };
-  }, [enrollment]);
+  }, [hasLearningAccess]);
 
   useEffect(() => {
-    if (!enrollment?.trade_id) return;
+    if (!tradeId) return;
     let cancelled = false;
     const controller = new AbortController();
-    getTradeLanguages(enrollment.trade_id, controller.signal)
+    getTradeLanguages(tradeId, controller.signal)
       .then(async (items) => {
         const languages = orderLearnerCourses(items);
         const languageResults = await Promise.all(languages.map(language => loadPublishedLanguage(language, controller.signal)));
         if (!cancelled) {
-          setPackageLanguages(languages);
-          setPackageChapters(Object.fromEntries(languageResults.map((result) => [result.languageId, result.chapters])));
-          setPackagePages(Object.fromEntries(languageResults.flatMap((result) => result.pageEntries)));
+          setCatalog({ tradeId, languages, chapters: Object.fromEntries(languageResults.map(result => [result.languageId, result.chapters])),
+            pages: Object.fromEntries(languageResults.flatMap(result => result.pageEntries)) });
           const target = new URLSearchParams(window.location.search);
           const group = languageResults.find(result => result.languageId === target.get('language')) || languageResults[0];
           const pages = group?.pageEntries.flatMap(([, items]) => items) || [];
@@ -600,10 +590,9 @@ export default function LandingPage() {
           setPageSelection({ pageId: page?.id || '' });
         }
       })
-      .catch((requestError) => { if (!cancelled) setPackageError(requestError.message); })
-      .finally(() => { if (!cancelled) setPackageLoading(false); });
+      .catch(requestError => { if (!cancelled) setCatalog({ tradeId, error: requestError.message }); });
     return () => { cancelled = true; controller.abort(); };
-  }, [enrollment?.trade_id]);
+  }, [tradeId]);
 
   const _selectLevel = (levelId) => {
     if (!enrollment) { setShowEnrollment(true); return; }
@@ -631,12 +620,6 @@ export default function LandingPage() {
     setPageSelection({ pageId: page.id, headingIndex, scroll: true });
     setExpandedChapter(page.chapter_id);
     setShowMobileSidebar(false);
-  };
-
-  const openCodeRunner = (block) => {
-    const runId = block.id;
-    localStorage.setItem(`gcaCodeRun:${runId}`, JSON.stringify({ language: block.language, code: block.code }));
-    window.open(`/code-runner?run=${encodeURIComponent(runId)}`, '_blank', 'noopener');
   };
 
   const uploadProfileImage = async (event) => {
@@ -681,6 +664,7 @@ export default function LandingPage() {
     localStorage.removeItem('gcaAuthToken');
     localStorage.removeItem('gcaUser');
     localStorage.removeItem('gcaEnrollment');
+    preview.choose(['', '', '']);
     setProfileUser(null);
     setEnrollment(null);
     setShowProfileMenu(false);
@@ -745,13 +729,13 @@ export default function LandingPage() {
                 <button type="button" onClick={() => { setSelectedLearningPath('web'); setShowEnrollment(true); }} className="shrink-0 rounded-lg bg-[#ffd700] px-4 py-2 font-black text-[#082f55] shadow-sm hover:bg-[#f5ca00]">Enroll in Coding</button>
               </div>}
               {enrollment && <>
-              <div className="profile-meta-card progress-card hidden xl:block">
-                <span>Progress</span>
-                <strong>{displayedProgress}%</strong>
-                <span className="progress-track" aria-hidden="true">
-                  <span style={{ width: `${displayedProgress}%` }} />
-                </span>
-              </div>
+              {!isAdmin && <div className="profile-meta-card progress-card" aria-live="polite">
+                <span>Practice progress</span>
+                <strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong>
+                {progress && <span>{progress.completed} completed · {progress.remaining} remaining</span>}
+                {progressState?.error && <small role="alert">{progressState.error}</small>}
+                <span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span>
+              </div>}
               <div className="profile-meta-card hidden 2xl:block">
                 <span>Occupation</span>
                 <strong>{occupation}</strong>
@@ -777,6 +761,7 @@ export default function LandingPage() {
               </>}
             </div>
           </div>
+          {isAdmin && <CurriculumFilters preview={preview} />}
           {enrollment && <div className="mt-2 min-w-0 border-t border-slate-200 pt-2">
             <div role="group" aria-label="Choose a language" className="language-row flex min-w-0 items-center gap-2 overflow-x-auto">
               {packageLoading && <span className="px-2 text-[11px] text-slate-500">Loading…</span>}
@@ -796,7 +781,7 @@ export default function LandingPage() {
             <nav className="flex-1 overflow-y-auto py-2" aria-label="Lesson table of contents">
               {enrollment && packageLoading && <p className="px-3 py-4 text-slate-500">Loading your languages…</p>}
               {enrollment && packageError && <p className="mx-3 my-3 rounded bg-red-50 px-3 py-2 text-red-700">{packageError}</p>}
-              {enrollment && !packageLoading && !packageError && packageLanguages.length === 0 && <p className="px-3 py-4 text-slate-500">No languages have been added to your trade yet.</p>}
+              {enrollment && !packageLoading && !packageError && packageLanguages.length === 0 && <p className="px-3 py-4 text-slate-500">{isAdmin && !previewId ? 'Choose an occupation, level and trade to preview its lessons.' : 'No languages have been added to your trade yet.'}</p>}
               {enrollment && !packageLoading && packageLanguages.length > 0 && selectedLanguageChapters.length === 0 && <p className="px-3 py-4 text-slate-500">No chapters have been added to this language yet.</p>}
               {enrollment && selectedLanguageChapters.map((chapter) => {
                 const publishedPages = packagePages[chapter.id] || [];
@@ -814,7 +799,7 @@ export default function LandingPage() {
                       className={`flex min-h-11 w-full items-baseline gap-2 px-3 py-2 text-left font-bold transition disabled:pointer-events-none md:min-h-9 ${darkMode ? 'text-white hover:bg-slate-800' : 'text-[#082f55] hover:bg-slate-100'}`}
                       aria-expanded={hasHeadings ? expanded : undefined}
                     >
-                      <span className="min-w-0 flex-1 wrap-anywhere">{chapter.name}</span>
+                      <span className="min-w-0 flex-1 wrap-anywhere">{chapter.name}{progress?.chapters[chapter.id]?.total > 0 && progress.chapters[chapter.id].completed === progress.chapters[chapter.id].total && <span className="ml-2 text-emerald-700" aria-label="Chapter completed">✓ Done</span>}</span>
                       {hasHeadings && <span className="shrink-0" aria-hidden="true">{expanded ? '▾' : '▸'}</span>}
                     </button>
                     {expanded && <div className={darkMode ? 'bg-slate-950' : 'bg-white'}>
@@ -870,22 +855,11 @@ export default function LandingPage() {
                 <section className="lesson-stage" ref={publishedPageRef}>
                   <div key={activePackagePage.id} className="lesson-paper" style={{ lineHeight: activePackagePage.published_line_spacing ?? activePackagePage.line_spacing ?? 1.5 }}>
                     {(activePackagePage.published_blocks || []).map((block) => {
-                      if (block.type === 'practice' || Object.hasOwn(officeBlockNames, block.type)) {
-                        return <PracticeBlock key={block.id} block={block} languageId={selectedPackageLanguage} pageId={activePackagePage.id} />;
-                      }
-                      const exercise = activePackagePage.chapter_id === wordChapterId && wordPracticeNumber(block);
-                      if (exercise) return <iframe key={block.id} title={'Online Word practice — ' + wordActivities[exercise - 1].title} src={practiceUrl(exercise, true)} className="w-full rounded-lg border border-slate-300" style={{height:'min(850px, 95vh)',minHeight:530,background:'white'}} />;
-                      if (block.type !== 'rich_text' && block.type !== 'code') return null;
-                      return block.type === 'rich_text'
-                      ? <div key={block.id} className="chapter-rich-text" dangerouslySetInnerHTML={{ __html: block.content }} />
-                      : <div key={block.id} className="lesson-code">
-                          <div className="flex items-center justify-between gap-3 border-b border-slate-700 bg-[#172534] px-3 py-2">
-                            <span className="text-xs font-bold">{block.language}</span>
-                            <button type="button" onClick={() => openCodeRunner(block)} className="rounded bg-[#63d5a3] px-3 py-1.5 text-xs font-bold text-[#082f22]">▶ Run code ↗</button>
-                          </div>
-                          <pre><code>{block.code}</code></pre>
-                          {block.output && <pre className="border-t border-slate-700 bg-[#091119] text-emerald-100">{block.output}</pre>}
-                        </div>;
+                      if (block.type === 'rich_text') return <div key={block.id} className="chapter-rich-text" dangerouslySetInnerHTML={{ __html: block.content }} />;
+                      const activity = activities.find(item => item.id === block.id);
+                      if (!activity) return null;
+                      return <PracticeBlock key={block.id} block={activity} languageId={selectedPackageLanguage} pageId={activePackagePage.id} preview={previewId}
+                        done={progress?.completed_practices.some(([page, id]) => page === activePackagePage.id && id === block.id)} />;
                     })}
                   </div>
                   <nav className="lesson-page-navigation flex items-center justify-between gap-3" aria-label="Published lesson pagination">

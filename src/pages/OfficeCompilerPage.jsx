@@ -1,7 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { cleanDocument } from '../lib/wordDocument';
-import { getWordAssignments, wordPracticeTasks } from '../lib/wordAssignments';
+import PracticeEntry from '../components/PracticeEntry';
+import { finishPractice, instructionList } from '../lib/learning';
+import { wordPracticeTasks } from '../lib/wordAssignments';
+import { officeRules, gradeOfficeSteps } from '../lib/officeChecks';
 import { checkedWordFile } from '../lib/checkedWordFiles';
 import { observeWordControls, validWordFilename } from '../lib/wordInterface';
 import { API_BASE_URL } from '../lib/api';
@@ -42,8 +45,11 @@ export default function OfficeCompilerPage() {
   const initial = exercises.find(item => item.id === params.get('template'))
     || exercises.find(item => item.app === params.get('app')) || exercises[0];
   if (params.has('record')) return <WordRecorder key={params.get('record')} id={params.get('record')} initial={initial} />;
-  if (params.get('app') === 'word' && params.has('template')) {
-    return <WordLessonEntry key={params.toString()} params={params} initial={initial} />;
+  if (params.has('block') || (params.get('app') === 'word' && params.has('template'))) {
+    return <PracticeEntry key={params.toString()} params={params}>{(assignment, fileKey, saved) => (
+      <OfficeWorkspace initial={exercises.find(item => item.id === assignment?.block.template) || initial}
+        assignment={assignment} fileKey={fileKey} saved={saved} standaloneHint={assignment ? '' : 'Open a published practice from your lessons to submit your work.'} />
+    )}</PracticeEntry>;
   }
   return <OfficeWorkspace initial={initial} />;
 }
@@ -58,39 +64,6 @@ function WordRecorder({ id, initial }) {
   return <OfficeWorkspace initial={initial} recordingId={id} recordingToken={token} onRecorded={setFinished} />;
 }
 
-function WordLessonEntry({ params, initial }) {
-  const [enrollment] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('gcaEnrollment')); } catch { return null; }
-  });
-  const [options, setOptions] = useState(null);
-  const [selected, setSelected] = useState('');
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!enrollment?.trade_id) return;
-    const controller = new AbortController();
-    getWordAssignments(enrollment.trade_id, params, controller.signal)
-      .then(items => { if (!controller.signal.aborted) setOptions(items); })
-      .catch(() => { if (!controller.signal.aborted) setError('Your published Word practice could not be loaded.'); });
-    return () => controller.abort();
-  }, [enrollment, params, attempt]);
-  if (enrollment?.trade_id && !options && !error) return <main className="office-entry" role="status">Loading Word practice…</main>;
-  if (error) return <main className="office-entry"><p>{error}</p><button onClick={() => { setError(''); setAttempt(n => n + 1); }}>Retry</button> <a href="/">My lessons</a></main>;
-  const assignment = options?.length === 1 ? options[0] : options?.find(item => item.key === selected);
-  if (options?.length > 1 && !assignment) return <main className="office-entry">
-    <label>Choose the Word practice to check
-      <select value="" onChange={e => setSelected(e.target.value)}>
-        <option value="" disabled>Select a lesson</option>
-        {options.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
-      </select>
-    </label>
-  </main>;
-  const owner = enrollment?.user_uuid || enrollment?.id || enrollment?.login_username || enrollment?.student_id_number;
-  const fileKey = assignment && owner ? JSON.stringify([owner, assignment.key, assignment.publishedAt]) : null;
-  return <OfficeWorkspace initial={exercises.find(item => item.id === assignment?.block.template) || initial}
-    assignment={assignment} fileKey={fileKey} standaloneHint={assignment ? '' : 'Open a published Word practice from your enrolled lessons to check your result.'} />;
-}
-
 function downloadBuffer(buffer, name) {
   const url = URL.createObjectURL(new Blob([buffer], { type: 'application/octet-stream' }));
   const anchor = document.createElement('a');
@@ -102,17 +75,27 @@ function downloadBuffer(buffer, name) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordingId, recordingToken, onRecorded }) {
+function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, recordingId, recordingToken, onRecorded }) {
   const [practice, setPractice] = useState(initial);
   const [status, setStatus] = useState('opening');
   const [message, setMessage] = useState('');
   const [grade, setGrade] = useState(null);
   const [filename, setFilename] = useState('Untitled.docx');
   const [guideEvidence, setGuideEvidence] = useState({ actions: [], savedName: '' });
-  const tasks = wordPracticeTasks(assignment?.block.checks || [], guideEvidence, filename, grade, assignment?.steps);
+  const [confirmed, setConfirmed] = useState([]);
+  const isManual = assignment && assignment.block.type !== 'word';
+  const [officeGrade, setOfficeGrade] = useState([]);
+  const submittedSteps = useRef([]);
+  const wordTasks = wordPracticeTasks(assignment?.block.checks || [], guideEvidence, filename, grade, assignment?.steps);
+  const officeSteps = useMemo(() => isManual ? instructionList(assignment.block) : [], [assignment, isManual]);
+  const rules = useMemo(() => officeRules(practice.app, officeSteps), [practice.app, officeSteps]);
+  const tasks = isManual ? officeSteps.map((text, i) => ({ text, manual: !rules[i],
+    done: rules[i] ? officeGrade[i] === true : confirmed.includes(i),
+    feedback: rules[i] && officeGrade[i] === false ? 'Check the value in your file, then choose Check result.' : '' }))
+    : wordTasks.map((task, i) => task.instructionOnly ? { ...task, manual: true, done: confirmed.includes(i) } : task);
   const checkedTasks = tasks.filter(task => !task.instructionOnly);
   const completedCount = checkedTasks.filter(task => task.done).length;
-  const practiceComplete = tasks.length > 0 && completedCount === checkedTasks.length;
+  const practiceComplete = Boolean(assignment) && completedCount === checkedTasks.length;
   const hasGuide = assignment?.block.checks?.some(check => check.type === 'action' || check.type === 'save_as');
   const checksDocument = assignment?.block.checks?.some(check => check.type !== 'action' && check.type !== 'save_as');
   const needsFilename = recordingId || assignment?.block.checks?.some(check => check.type === 'save_as');
@@ -128,6 +111,28 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
   const dirty = useRef(false);
   const exportAction = useRef(null);
   const saveTimer = useRef(null);
+  function exportFile(action) {
+    if (status !== 'ready' || exportAction.current) return;
+    try {
+      submittedSteps.current = tasks.flatMap((task, i) => task.done ? [i] : []);
+      exportAction.current = action;
+      setStatus(action === 'progress' ? 'checking' : 'saving');
+      const download = action === 'download' || !!action?.filename;
+      if (action !== 'progress') setMessage(download ? 'Preparing download…' : action === 'record' ? 'Preparing recorded requirements…' : 'Checking your document…');
+      saveTimer.current = setTimeout(() => {
+        exportAction.current = null;
+        setStatus('ready');
+        setMessage(download ? 'The download has not finished. Your file is still open.' : 'The check timed out. Please try again.');
+      }, 60000);
+      session.current.downloadAs(practice.ext);
+    } catch {
+      clearTimeout(saveTimer.current);
+      exportAction.current = null;
+      setStatus('ready');
+      setMessage(action === 'download' || action?.filename ? 'Download failed. Please try again.' : 'Checking failed. Please try again.');
+    }
+  }
+
   const checkProgress = useEffectEvent(() => exportFile('progress'));
 
   useEffect(() => {
@@ -198,7 +203,12 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
         try {
           let result = [];
           if (!assignment) result = (await import('../lib/studentMarks')).gradeMarksExercise(data.buffer);
-          else if (assignment.block.checks.length) {
+          else if (isManual) {
+            const results = gradeOfficeSteps(data.buffer, practice.app, rules);
+            setOfficeGrade(results);
+            result = results.flatMap((correct, i) => correct === null ? [] : [{ name: officeSteps[i], correct }]);
+          }
+          else if (assignment.block.checks?.length) {
             result = (await import('../lib/gradeWordDocument')).gradeWordDocument(data.buffer, assignment.block.checks, evidence);
           }
           if (signal.aborted) return;
@@ -206,22 +216,25 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
           else scheduleCheck();
           if (assignment && action !== 'progress') setQuestionOpen(!result.every(row => row.correct));
           setMessage('');
-          if (action === 'continue' && (result.length || assignment?.steps?.length) && result.every(item => item.correct)) {
+          if (action === 'continue' && assignment && result.every(item => item.correct)) {
+            await finishPractice(assignment, new Blob([data.buffer]), {
+              checks: result.map(item => item.correct), steps: submittedSteps.current,
+              actions: [...evidence.actions], savedName: evidence.savedName,
+            });
             try {
               if (!fileKey) throw new Error('No learner storage key');
-              await checkedWordFile(fileKey, { file: new Blob([data.buffer]), actions: [...evidence.actions], savedName: evidence.savedName });
+              await checkedWordFile(fileKey, { file: new Blob([data.buffer]), actions: [...evidence.actions], savedName: evidence.savedName, confirmed: submittedSteps.current });
             } catch {
-              downloadBuffer(data.buffer, evidence.savedName || practice.title + '.docx');
+              downloadBuffer(data.buffer, evidence.savedName || practice.title + '.' + practice.ext);
             }
             if (signal.aborted) return;
             dirty.current = false;
             window.location.assign(assignment.nextUrl || assignment.pageUrl);
             return;
           }
-        } catch {
+        } catch (error) {
           if (signal.aborted) return;
-          setGrade(null);
-          setMessage('The document could not be checked. Please try again.');
+          setMessage(error.message || 'Your practice could not be submitted. Please try again.');
         }
         exportAction.current = null;
         setStatus('ready');
@@ -249,11 +262,14 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       try {
         const api = await loadEditor();
         if (signal.aborted) return;
-        const stored = !practice.startBlank && await checkedWordFile(fileKey).catch(() => null);
+        const stored = !practice.startBlank && (saved ? { file: new Blob([saved.bytes]), actions: saved.actions || [],
+          savedName: saved.savedName, confirmed: saved.steps } : await checkedWordFile(fileKey).catch(() => null));
         if (signal.aborted) return;
         let file = practice.file || (stored instanceof Blob ? stored : stored?.file);
         if (stored?.file) {
           evidence.actions = new Set(stored.actions);
+          setConfirmed(stored.confirmed || []);
+          if (saved && isManual) setOfficeGrade(gradeOfficeSteps(saved.bytes, practice.app, rules));
           evidence.savedName = stored.savedName || '';
         }
         setFilename(evidence.savedName || 'Untitled.docx');
@@ -302,6 +318,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
             onDocumentStateChange(event) {
               if (!signal.aborted && event.data) {
                 dirty.current = true;
+                setOfficeGrade([]);
                 if (checksDocument) documentEdited();
                 else setGrade(null);
                 setMessage('');
@@ -335,11 +352,12 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       session.current = null;
       if (fileUrl) URL.revokeObjectURL(fileUrl);
     };
-  }, [practice, assignment, fileKey, recordingId, recordingToken, onRecorded, hasGuide, checksDocument]);
+  }, [practice, assignment, fileKey, recordingId, recordingToken, onRecorded, hasGuide, checksDocument, isManual, officeSteps, rules, saved]);
 
   function changeFile(next) {
     if (exportAction.current || (dirty.current && !confirm('Open another practice file and discard unsaved edits?'))) return;
     dirty.current = false;
+    setConfirmed([]);
     setGuideEvidence({ actions: [], savedName: '' });
     setGrade(null);
     setMessage('');
@@ -363,27 +381,6 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       content.innerHTML = cleanDocument(draft);
       await downloadPracticeDocument(content, 'Academy Word draft');
     } catch { setMessage('Your previous draft could not be downloaded. Please try again.'); }
-  }
-
-  function exportFile(action) {
-    if (status !== 'ready' || exportAction.current) return;
-    try {
-      exportAction.current = action;
-      setStatus(action === 'progress' ? 'checking' : 'saving');
-      const download = action === 'download' || !!action?.filename;
-      if (action !== 'progress') setMessage(download ? 'Preparing download…' : action === 'record' ? 'Preparing recorded requirements…' : 'Checking your document…');
-      saveTimer.current = setTimeout(() => {
-        exportAction.current = null;
-        setStatus('ready');
-        setMessage(download ? 'The download has not finished. Your file is still open.' : 'The check timed out. Please try again.');
-      }, 60000);
-      session.current.downloadAs(practice.ext);
-    } catch {
-      clearTimeout(saveTimer.current);
-      exportAction.current = null;
-      setStatus('ready');
-      setMessage(action === 'download' || action?.filename ? 'Download failed. Please try again.' : 'Checking failed. Please try again.');
-    }
   }
 
   const markingResults = grade && <section className="office-grade" aria-label="Marking results" aria-live="polite" aria-atomic="true">
@@ -431,10 +428,10 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
       {practice.id === marksExercise.id && <button className="office-submit" type="button" disabled={status !== 'ready'}
         onClick={() => exportFile('submit')}>Submit for marking</button>}
       {(assignment || (standaloneHint && practice.id === initial.id)) && <>
-        {(!assignment || checkedTasks.length > 0) && <button type="button" className="office-submit" data-guide-control="check" disabled={status !== 'ready' || !assignment?.block.checks?.length}
+        {(!assignment || assignment.block.checks?.length > 0 || (isManual && rules.some(Boolean))) && <button type="button" className="office-submit" data-guide-control="check" disabled={status !== 'ready' || !(assignment?.block.checks?.length || (isManual && rules.some(Boolean)))}
           onClick={() => exportFile('submit')}>Check result</button>}
         {assignment && <button type="button" data-guide-control="continue" disabled={status !== 'ready' || !practiceComplete}
-          onClick={() => exportFile('continue')}>{assignment.nextUrl ? 'Next page →' : 'Finish practice'}</button>}
+          onClick={() => exportFile('continue')}>{assignment.preview ? 'Finish preview' : assignment.nextUrl ? 'Submit & ' + assignment.nextLabel + ' →' : 'Submit & finish'}</button>}
       </>}
       {!recordingId && draft && <button type="button" onClick={downloadOldDraft}>Previous Word draft</button>}
       <span role="status">{status === 'opening' ? 'Opening ONLYOFFICE…' : message}</span>
@@ -453,15 +450,17 @@ function OfficeWorkspace({ initial, assignment, fileKey, standaloneHint, recordi
             {checkedTasks.length > 0 && <p className="office-task-progress" role="status">{completedCount} of {checkedTasks.length} complete</p>}
             <ol className="office-task-list" aria-label="Practice tasks">
               {tasks.map((task, index) => <li key={index} data-complete={task.done}>
-                <span className="office-task-marker" aria-hidden="true">{task.done ? '✓' : index + 1}</span>
-                <div>{task.instructionOnly ? <small className="office-step-note">Instruction</small> :
+                {task.manual ? <input type="checkbox" checked={!!task.done} aria-label={'Mark done: ' + task.text}
+                  onChange={e => { const value = e.target.checked; setConfirmed(old => value ? [...old, index] : old.filter(i => i !== index)); }} />
+                  : <span className="office-task-marker" aria-hidden="true">{task.done ? '✓' : index + 1}</span>}
+                <div>{task.manual ? <small className="office-step-note">{task.instructionOnly ? 'Optional self-check' : 'Self-check'}</small> :
                   <span className="sr-only">{task.done ? 'Completed. ' : 'Pending. '}</span>}{task.text}
                   {task.feedback && <small>{task.feedback}</small>}
                 </div>
               </li>)}
             </ol>
           </> : <p>This practice has no steps yet. <a href={assignment.pageUrl}>Back to lesson</a></p>}
-          {assignment.block.instructions && !assignment.steps && <details className="office-task-instructions" open={!tasks.length}>
+          {assignment.block.instructions && !isManual && !assignment.steps && <details className="office-task-instructions" open={!tasks.length}>
             <summary>Teacher instructions</summary><p className="office-question-text">{assignment.block.instructions}</p>
           </details>}
         </aside>
