@@ -2,7 +2,7 @@ import { wordGuideSelector } from './wordInterface';
 
 const tabs = {
   home: 'Home', ins: 'Insert', layout: 'Layout', links: 'References', view: 'View', draw: 'Draw',
-  formula: 'Formula', data: 'Data', design: 'Design', transit: 'Transitions', animate: 'Animation',
+  formula: 'Formula', data: 'Data', design: 'Design', transit: 'Transitions', animate: 'Animation', protect: 'Protection',
 };
 export const tabSelector = id => '[role="tab"][data-tab="' + id + '"]';
 export const editorSurface = app => app === 'excel' ? '#ws-canvas-outer' : '#id_main_view';
@@ -17,6 +17,12 @@ const byApp = {
     [/\b(?:sort|sorting)\b/i, '#slot-btn-custom-sort', 'data', 'Select the range, then open the sort controls.'],
     [/\bdata validation\b/i, '#slot-btn-data-validation', 'data', 'Select the cells and open Data Validation.'],
     [/\bpivot\s?table\b/i, '#slot-btn-insert-pivot', 'ins', 'Use Pivot Table with the selected data.'],
+    [/\bprint area\b/i, '#slot-btn-printarea', 'layout', 'Select the range, then open Print Area.'],
+    [/\b(?:page orientation|landscape|portrait)\b/i, '#slot-btn-pageorient', 'layout', 'Open Orientation on the Layout tab.'],
+    [/\bremove duplicates\b/i, '#slot-btn-rem-duplicates', 'data', 'Select the records and open Remove Duplicates.'],
+    [/\b(?:freeze|unfreeze)\b/i, '#slot-btn-freeze', 'view', 'Use the freeze controls on the View tab.'],
+    [/\bprotect the sheet\b/i, '#slot-btn-protect-sheet', 'protect', 'Open Protect Sheet.'],
+    [/\b(?:filter|filters|filtering)\b/i, tabSelector('data'), '', 'Open Data for the filter controls.'],
   ],
   powerpoint: [
     [/\b(?:add|create|make|insert) (?:a |an |the )?(?:new |second |third |title |two |three )?slides?\b/i, '#id-toolbar-btn-add-slide', 'home', 'Use Add Slide. Choose a layout if the exercise asks for one.'],
@@ -82,15 +88,16 @@ export function tapHints(app, task) {
   if (app === 'excel') {
     const address = task.cell || /\b(?:in|into|select|to|at) ([A-Z]{1,3}[1-9]\d*(?::[A-Z]{1,3}[1-9]\d*)?)\b/i.exec(text)?.[1]
       || /\b([A-Z]{1,3}[1-9]\d*(?::[A-Z]{1,3}[1-9]\d*)?)\b/i.exec(text)?.[1];
-    if (address) hints.push({ selector: '#ce-cell-name',
-      hint: 'Tap the name box, enter ' + address.toUpperCase() + ' and press Enter to select it.' });
+    if (address && !/\bname box\b/i.test(text)) hints.push({ cell: address.toUpperCase(),
+      hint: 'Start in ' + address.toUpperCase() + ' on the worksheet.' });
+    if (/\bname box\b/i.test(text)) hints.push({ selector: '#ce-cell-name', hint: 'Tap the name box and enter the requested address.' });
   }
   if (app !== 'excel' && (target === 'check' || /^(?:type|write|enter|select|replace|change|title)\b/i.test(text))) hints.push(surface);
   for (const [pattern, selector, prerequisite, hint] of [...(byApp[app] || []), ...formatting, ...insertTools]) {
     if (pattern.test(text)) hints.push({ selector, tab: prerequisite, hint });
   }
   if (/^(?:save|download|export)\b/i.test(text)) hints.push({ host: 'download', hint: 'Use the highlighted save control to get a copy of your file.' });
-  if (!hints.length) hints.push(surface);
+  if (!hints.length) hints.push(app === 'excel' ? { cell: 'active', hint: 'Tap the highlighted worksheet cell to work on this instruction.' } : surface);
   return hints;
 }
 

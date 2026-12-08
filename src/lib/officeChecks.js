@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync } from 'fflate';
+import { matchesCell } from './excelGuide';
 
 // Only infer a check when the entire instruction describes one observable result.
 export function officeRules(type, steps) {
@@ -18,7 +19,7 @@ export function officeRules(type, steps) {
   });
 }
 
-export function gradeOfficeSteps(buffer, type, rules, expectedResult = '') {
+export function gradeOfficeSteps(buffer, type, rules, expectedResult = '', excelPlan = []) {
   const files = unzipSync(new Uint8Array(buffer), { filter: f => /^(xl\/(sharedStrings|workbook|worksheets\/sheet\d+)\.xml|xl\/_rels\/workbook\.xml\.rels|ppt\/slides\/slide\d+\.xml)$/.test(f.name) });
   const xml = bytes => new DOMParser().parseFromString(strFromU8(bytes), 'application/xml');
   const nodes = (node, name) => Array.from(node.getElementsByTagNameNS('*', name));
@@ -57,7 +58,7 @@ export function gradeOfficeSteps(buffer, type, rules, expectedResult = '') {
           group.push({ address: sheet ? sheet + '!' + address : address, value: value || '', formula });
         }
         if (!cells.has(address)) cells.set(address, []);
-        cells.get(address).push(value, ...(formula ? ['=' + formula] : []));
+        cells.get(address).push({ value: value ?? '', formula: formula ? '=' + formula : '' });
       }
     } else if (type === 'powerpoint' && name.startsWith('ppt/')) {
       for (const shape of nodes(xml(bytes),'sp')) {
@@ -65,6 +66,9 @@ export function gradeOfficeSteps(buffer, type, rules, expectedResult = '') {
       }
     }
   }
-  const steps = rules.map(rule => !rule ? null : rule.cell ? cells.get(rule.cell)?.includes(rule.value) || false : titles.includes(rule.title));
+  const finalCells = new Map(excelPlan.flat().filter(c => c.cell).map(c => [c.cell, c]));
+  const steps = excelPlan.length ? excelPlan.map(checks => !checks.length ? null : checks.every(c => !c.cell ||
+    c.historical || finalCells.get(c.cell) !== c || cells.get(c.cell)?.some(({ value, formula }) => matchesCell(value, c.value, formula))))
+    : rules.map(rule => !rule ? null : rule.cell ? cells.get(rule.cell)?.some(({ value, formula }) => matchesCell(value, rule.value, formula)) || false : titles.includes(rule.title));
   return { steps, filledCells, formulas, sample: [...referenced, ...calculated, ...examples].slice(0, 6) };
 }

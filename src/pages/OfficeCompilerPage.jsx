@@ -5,6 +5,7 @@ import PracticeEntry from '../components/PracticeEntry';
 import { finishPractice, instructionList } from '../lib/learning';
 import { wordPracticeTasks } from '../lib/wordAssignments';
 import { officeRules, gradeOfficeSteps } from '../lib/officeChecks';
+import { observeExcel, excelTapHint } from '../lib/excelGuide';
 import { checkedWordFile } from '../lib/checkedWordFiles';
 import { observeWordControls, validWordFilename } from '../lib/wordInterface';
 import { API_BASE_URL } from '../lib/api';
@@ -93,8 +94,15 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
   const wordTasks = wordPracticeTasks(assignment?.block.checks || [], guideEvidence, filename, grade, assignment?.steps);
   const officeSteps = useMemo(() => isManual ? instructionList(assignment.block) : [], [assignment, isManual]);
   const rules = useMemo(() => officeRules(practice.app, officeSteps), [practice.app, officeSteps]);
+  const excelPlan = useMemo(() => isExcel ? assignment.block.excel_guide || rules.map(rule => rule ? [rule] : []) : [], [isExcel, assignment, rules]);
+  const [excelState, setExcelState] = useState([]);
   const tasks = isMarks ? marksSteps.map((text, i) => ({ text, target: 'check', done: grade?.[i]?.correct }))
-    : isManual ? officeSteps.map((text, i) => ({ text, cell: rules[i]?.cell, manual: !rules[i],
+    : isExcel ? officeSteps.map((text, i) => {
+      const checks = excelPlan[i] || [];
+      const pending = checks[excelState[i] ?? 0];
+      return { text, instructionOnly: !checks.length, done: checks.length > 0 && excelState[i] === -1,
+        hint: pending ? excelTapHint(pending, filename) : null };
+    }) : isManual ? officeSteps.map((text, i) => ({ text, cell: rules[i]?.cell, manual: !rules[i],
     done: rules[i] ? officeGrade[i] === true : confirmed.includes(i),
     feedback: rules[i] && officeGrade[i] === false ? 'Check the value in your file, then choose Check result.' : '' }))
     : wordTasks.map((task, i) => task.instructionOnly ? { ...task, manual: true, done: confirmed.includes(i) } : task);
@@ -104,7 +112,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
   const practiceComplete = Boolean(assignment) && completedCount === checkedTasks.length && workbookChecked;
   const tracksWordActions = assignment?.block.checks?.some(check => check.type === 'action' || check.type === 'save_as');
   const checksDocument = assignment?.block.checks?.some(check => check.type !== 'action' && check.type !== 'save_as');
-  const needsFilename = recordingId || assignment?.block.checks?.some(check => check.type === 'save_as');
+  const needsFilename = recordingId || assignment?.block.checks?.some(check => check.type === 'save_as') || excelPlan.some(step => step.some(c => c.filename));
   const needsBlank = recordingId || assignment?.block.checks?.some(check => check.action === 'blank_document');
   const usesEditorControls = recordingId || tasks.length > 0;
   const canCheck = isMarks || isExcel || assignment?.block.checks?.length > 0 || rules.some(Boolean);
@@ -212,11 +220,14 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
           let result = [];
           if (!assignment) result = (await import('../lib/studentMarks')).gradeMarksExercise(data.buffer);
           else if (isManual) {
-            const { steps, filledCells, formulas, sample } = gradeOfficeSteps(data.buffer, practice.app, rules, assignment.expectedResult);
+            const { steps, filledCells, formulas, sample } = gradeOfficeSteps(data.buffer, practice.app, rules, assignment.expectedResult, excelPlan);
             setOfficeGrade(steps);
             if (isExcel) setWorksheetSample(sample);
-            result = steps.flatMap((correct, i) => correct === null ? [] : [{ name: officeSteps[i], correct,
-              feedback: correct ? 'Correct' : rules[i].cell ? 'Check cell ' + rules[i].cell : 'Check the slide title' }]);
+            result = steps.flatMap((fileCorrect, i) => {
+              if (fileCorrect === null) return [];
+              const correct = fileCorrect && (!isExcel || submittedSteps.current.includes(i));
+              return [{ name: officeSteps[i], correct, feedback: correct ? 'Correct' : isExcel ? 'Follow the highlighted step in the worksheet.' : 'Check the slide title' }];
+            });
             if (isExcel) result.unshift({ name: 'Worksheet entries', correct: filledCells > 0,
               feedback: filledCells ? `${filledCells} filled ${filledCells === 1 ? 'cell' : 'cells'}, ${formulas} ${formulas === 1 ? 'formula' : 'formulas'}`
                 : 'Enter a value or formula in a worksheet, then check again.' });
@@ -233,10 +244,11 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
             await finishPractice(assignment, new Blob([data.buffer]), {
               checks: result.map(item => item.correct), steps: submittedSteps.current,
               actions: [...evidence.actions], savedName: evidence.savedName,
+              ...(isExcel ? { excelGuide: 1 } : {}),
             });
             try {
               if (!fileKey) throw new Error('No learner storage key');
-              await checkedWordFile(fileKey, { file: new Blob([data.buffer]), actions: [...evidence.actions], savedName: evidence.savedName, confirmed: submittedSteps.current });
+              await checkedWordFile(fileKey, { file: new Blob([data.buffer]), actions: [...evidence.actions], savedName: evidence.savedName, confirmed: submittedSteps.current, excelGuide: isExcel ? 1 : undefined });
             } catch {
               downloadBuffer(data.buffer, evidence.savedName || practice.title + '.' + practice.ext);
             }
@@ -256,7 +268,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
       const name = action?.filename || data.fileName || practice.title + '.' + practice.ext;
       downloadBuffer(data.buffer, name);
       if (assignment || recordingId) {
-        evidence.savedName = validWordFilename(name) ? name : '';
+        evidence.savedName = isExcel || validWordFilename(name) ? name : '';
         if (tracksWordActions) setGuideEvidence(previous => ({ ...previous, savedName: evidence.savedName }));
         if (!isManual) setGrade(null);
         if (checksDocument) scheduleCheck();
@@ -276,7 +288,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
         const api = await loadEditor();
         if (signal.aborted) return;
         const stored = !practice.startBlank && (saved ? { file: new Blob([saved.bytes]), actions: saved.actions || [],
-          savedName: saved.savedName, confirmed: saved.steps } : await checkedWordFile(fileKey).catch(() => null));
+          savedName: saved.savedName, confirmed: saved.steps, excelGuide: saved.excelGuide } : await checkedWordFile(fileKey).catch(() => null));
         if (signal.aborted) return;
         let file = practice.file || (stored instanceof Blob ? stored : stored?.file);
         if (stored?.file) {
@@ -285,7 +297,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
           if (saved && isManual) setOfficeGrade(gradeOfficeSteps(saved.bytes, practice.app, rules).steps);
           evidence.savedName = stored.savedName || '';
         }
-        setFilename(evidence.savedName || 'Untitled.docx');
+        setFilename(evidence.savedName || 'Untitled.' + practice.ext);
         if (tracksWordActions) setGuideEvidence({ actions: [...evidence.actions], savedName: evidence.savedName });
         if (isMarks) {
           const { createMarksExercise, marksExerciseSteps } = await import('../lib/studentMarks');
@@ -316,6 +328,10 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
               if (signal.aborted) return;
               clearTimeout(openingTimer);
               if (frame()) frame().OO_FILE_STREAM_ONLY = true;
+              if (isExcel) {
+                if (practice.id === 'workbook') evidence.actions.add(JSON.stringify({ action: 'open' }));
+                observeExcel(frame(), excelPlan, evidence, stored?.excelGuide === 1 ? stored.confirmed : [], setExcelState, signal);
+              }
               if (recordingId || assignment?.block.checks?.some(check => check.type === 'action')) {
                 record('open_editor');
                 if (practice.startBlank) record('blank_document');
@@ -367,7 +383,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
       session.current = null;
       if (fileUrl) URL.revokeObjectURL(fileUrl);
     };
-  }, [practice, assignment, fileKey, recordingId, recordingToken, onRecorded, tracksWordActions, checksDocument, isManual, isExcel, isMarks, officeSteps, rules, saved]);
+  }, [practice, assignment, fileKey, recordingId, recordingToken, onRecorded, tracksWordActions, checksDocument, isManual, isExcel, isMarks, officeSteps, rules, excelPlan, saved]);
 
   function changeFile(next) {
     if (exportAction.current || (dirty.current && !confirm('Open another practice file and discard unsaved edits?'))) return;
@@ -404,7 +420,6 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
     <ul>{grade.map((row, index) => <li key={index} className={row.correct ? 'correct' : 'retry'}>
       <b>{row.name}</b> · {row.feedback}
     </li>)}</ul>
-    {isExcel && tasks.some(task => task.manual && !task.done) && <span>{tasks.filter(task => task.manual && !task.done).length} self-check steps remaining</span>}
     {isExcel && (assignment.expectedResult || worksheetSample.length > 0) && <details className="office-workbook-review">
       <summary>Compare worksheet results</summary>
       {assignment.expectedResult && <p><b>Expected result</b> · {assignment.expectedResult}</p>}
@@ -443,7 +458,8 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
       {needsFilename ? <form className="office-save-as" onSubmit={event => {
         event.preventDefault();
         const name = filename.trim();
-        if (!validWordFilename(name)) { setMessage('Enter a valid filename ending in .docx.'); return; }
+        const valid = isExcel ? name.toLowerCase().endsWith('.xlsx') && validWordFilename(name.slice(0, -5) + '.docx') : validWordFilename(name);
+        if (!valid) { setMessage('Enter a valid filename ending in .' + practice.ext + '.'); return; }
         exportFile({ filename: name });
       }}>
         <label>Filename <input data-guide-control="filename" value={filename} onChange={e => setFilename(e.target.value)} maxLength={150} disabled={status !== 'ready'} /></label>
@@ -481,6 +497,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
                   onChange={e => confirmStep(index, e.target.checked)} />
                   : <span className="office-task-marker" aria-hidden="true">{task.done ? '✓' : index + 1}</span>}
                 <div>{task.manual ? <small className="office-step-note">{task.instructionOnly ? 'Optional self-check' : 'Self-check'}</small> :
+                  task.instructionOnly ? <small className="office-step-note">Instruction only</small> :
                   <span className="sr-only">{task.done ? 'Completed. ' : 'Pending. '}</span>}{task.text}
                   {task.feedback && <small>{task.feedback}</small>}
                 </div>
