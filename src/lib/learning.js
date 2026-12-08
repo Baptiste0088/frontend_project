@@ -52,7 +52,7 @@ export function practiceLink(block, language, page, preview) {
   const params = new URLSearchParams({ app, language, page, block: block.id });
   if (block.template) params.set('template', block.template);
   if (preview) params.set('preview', preview);
-  return (['code', 'practice'].includes(app) ? '/code-runner?' : '/compiler/?') + params;
+  return (['code', 'practice'].includes(app) ? '/code-runner/?' : '/compiler/?') + params;
 }
 
 export async function finishPractice(assignment, work, details) {

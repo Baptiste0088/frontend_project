@@ -22,6 +22,7 @@ function App() {
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/code-runner" element={<CodeRunnerPage />} />
+        <Route path="/code-runner/index.html" element={<CodeRunnerPage />} />
         <Route path="/word-practice" element={<WordPracticePage />} />
         <Route path="/compiler" element={<OfficeCompilerPage />} />
         <Route path="/compiler/index.html" element={<OfficeCompilerPage />} />
