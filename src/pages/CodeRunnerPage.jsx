@@ -53,7 +53,11 @@ function Runner({ assignment, saved }) {
       const response = await fetch('https://wandbox.org/api/compile.json', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, compiler: compilers[language].compiler, stdin, save: false }),
+        body: JSON.stringify({ code, compiler: compilers[language].compiler, stdin, save: false,
+          ...(language === 'java' ? {
+            code: 'class Wandbox { public static void main(String[] args) throws Exception { Main.main(args); } }',
+            codes: [{ file: 'Main.java', code }],
+          } : {}) }),
       });
       const output = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(output.message || 'The code runner is unavailable.');
