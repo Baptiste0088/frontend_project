@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { learningRequest, practiceTrade } from '../lib/learning';
+import { interruptedWorkKey, learningRequest, practiceTrade } from '../lib/learning';
+import { checkedWordFile } from '../lib/checkedWordFiles';
+import { rememberLesson } from '../lib/learningSession';
 import { getAssignments } from '../lib/wordAssignments';
 
 export default function PracticeEntry({ params, children }) {
@@ -31,7 +33,7 @@ export default function PracticeEntry({ params, children }) {
   const enrollment = JSON.parse(localStorage.getItem('gcaEnrollment') || 'null');
   const owner = user?.uuid || enrollment?.user_uuid || enrollment?.id;
   const fileKey = assignment && owner ? JSON.stringify([owner, assignment.key, assignment.publishedAt, ...(assignment.preview ? ['preview'] : [])]) : null;
-  if (!assignment || assignment.preview || !localStorage.getItem('gcaAuthToken')) return children(assignment, fileKey);
+  if (!assignment || assignment.preview) return children(assignment, fileKey);
   return <SavedPractice key={assignment.key} assignment={assignment} fileKey={fileKey}>{children}</SavedPractice>;
 }
 
@@ -41,9 +43,13 @@ function SavedPractice({ assignment, fileKey, children }) {
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    learningRequest('pages/' + assignment.pageId + '/practices/' + encodeURIComponent(assignment.block.id) + '/submission', { signal: controller.signal })
-      .then(({ submission }) => {
+    learningRequest('pages/' + assignment.pageId + '/practices/' + encodeURIComponent(assignment.block.id) + '/submission', { signal: controller.signal, assignment })
+      .then(async ({ submission }) => {
+        const draft = await checkedWordFile(interruptedWorkKey(assignment)).catch(() => null);
+        const draftBytes = draft && new Uint8Array(await draft.work.arrayBuffer());
         if (controller.signal.aborted) return;
+        rememberLesson(assignment.owner, assignment.languageId, assignment.pageId);
+        if (draft) { setSaved({ ...draft.details, bytes: draftBytes, draft: true }); return; }
         const bytes = submission && Uint8Array.from(atob(submission.work), char => char.charCodeAt(0));
         setSaved(submission ? { ...submission.details, bytes } : null);
       }).catch(err => { if (!controller.signal.aborted) setError(err.message); });

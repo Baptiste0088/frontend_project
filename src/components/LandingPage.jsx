@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
@@ -7,6 +7,8 @@ import { exercisesOnPage, practiceLink, previewKey } from '../lib/learning';
 import { CurriculumFilters } from './LearningScope';
 import { useAdminPreview, usePracticeProgress } from '../lib/learningScope';
 import { practiceSteps } from '../lib/practiceSteps';
+import { clearLearningSession, forgetPendingLesson, goToLearningLogin, lastLesson, learnerId, pendingLesson, rememberLesson } from '../lib/learningSession';
+import { resumeLesson } from '../lib/lessonResume';
 
 const prepareProfileImage = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -459,6 +461,16 @@ function _validateCode(code) {
   return errors;
 }
 
+function updateLessonLocation(owner, language, page) {
+  const url = new URL(location.href);
+  if (language) url.searchParams.set('language', language);
+  else url.searchParams.delete('language');
+  if (page) url.searchParams.set('page', page);
+  else url.searchParams.delete('page');
+  history.replaceState(history.state, '', url);
+  rememberLesson(owner, language, page);
+}
+
 export default function LandingPage() {
   const [profileUser, setProfileUser] = useState(() => {
     try {
@@ -484,9 +496,11 @@ export default function LandingPage() {
     trade_id: preview.path?.trade_id, occupation_name: preview.path?.occupation,
     level_name: preview.path?.level, trade_name: preview.path?.trade,
   } : savedEnrollment;
-  const progressState = usePracticeProgress(!isAdmin && enrollment && (enrollment.user_uuid || enrollment.id || profileUser?.uuid));
+  const owner = learnerId(profileUser, savedEnrollment);
+  const progressState = usePracticeProgress(!isAdmin && enrollment && owner);
   const progress = progressState?.data;
-  const [showEnrollment, setShowEnrollment] = useState(false);
+  const loginRequested = new URLSearchParams(location.search).get('signin') === '1';
+  const [showEnrollment, setShowEnrollment] = useState(loginRequested);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const [profileImageSaving, setProfileImageSaving] = useState(false);
@@ -570,29 +584,41 @@ export default function LandingPage() {
     return () => { cancelled = true; };
   }, [hasLearningAccess]);
 
+  const openCatalog = useEffectEvent(loaded => {
+    setCatalog(loaded);
+    const direct = Object.fromEntries(new URLSearchParams(location.search));
+    const pending = pendingLesson(owner);
+    const targets = [direct, (pending?.preview || '') === previewId && pending, !isAdmin && lastLesson(owner)];
+    const result = resumeLesson(loaded, targets, progress);
+    forgetPendingLesson();
+    if (result?.activity) {
+      location.replace(practiceLink(result.activity, result.language.id, result.page.id, previewId));
+      return;
+    }
+    const language = result?.language || loaded.languages[0];
+    const page = result?.page;
+    setSelectedPackageLanguage(language?.id || '');
+    setExpandedChapter(page?.chapter_id || loaded.chapters[language?.id]?.[0]?.id || '');
+    setPageSelection({ pageId: page?.id || '' });
+    updateLessonLocation(isAdmin ? '' : owner, language?.id, page?.id);
+  });
+
+  const readyToResume = isAdmin || !owner || Boolean(progressState);
   useEffect(() => {
-    if (!tradeId) return;
-    let cancelled = false;
+    if (!tradeId || !readyToResume) return;
     const controller = new AbortController();
-    getTradeLanguages(tradeId, controller.signal)
-      .then(async (items) => {
+    const { signal } = controller;
+    getTradeLanguages(tradeId, signal)
+      .then(async items => {
         const languages = orderLearnerCourses(items);
-        const languageResults = await Promise.all(languages.map(language => loadPublishedLanguage(language, controller.signal)));
-        if (!cancelled) {
-          setCatalog({ tradeId, languages, chapters: Object.fromEntries(languageResults.map(result => [result.languageId, result.chapters])),
-            pages: Object.fromEntries(languageResults.flatMap(result => result.pageEntries)) });
-          const target = new URLSearchParams(window.location.search);
-          const group = languageResults.find(result => result.languageId === target.get('language')) || languageResults[0];
-          const pages = group?.pageEntries.flatMap(([, items]) => items) || [];
-          const page = pages.find(item => item.id === target.get('page')) || pages[0];
-          setSelectedPackageLanguage(group?.languageId || '');
-          setExpandedChapter(page?.chapter_id || group?.chapters[0]?.id || '');
-          setPageSelection({ pageId: page?.id || '' });
-        }
+        const groups = await Promise.all(languages.map(language => loadPublishedLanguage(language, signal)));
+        if (!signal.aborted) openCatalog({ tradeId, languages,
+          chapters: Object.fromEntries(groups.map(group => [group.languageId, group.chapters])),
+          pages: Object.fromEntries(groups.flatMap(group => group.pageEntries)) });
       })
-      .catch(requestError => { if (!cancelled) setCatalog({ tradeId, error: requestError.message }); });
-    return () => { cancelled = true; controller.abort(); };
-  }, [tradeId]);
+      .catch(error => { if (!signal.aborted) setCatalog({ tradeId, error: error.message }); });
+    return () => controller.abort();
+  }, [tradeId, owner, readyToResume]);
 
   const _selectLevel = (levelId) => {
     if (!enrollment) { setShowEnrollment(true); return; }
@@ -614,12 +640,14 @@ export default function LandingPage() {
     setSelectedPackageLanguage(languageId);
     setExpandedChapter(firstPage?.chapter_id || '');
     setPageSelection({ pageId: firstPage?.id || '' });
+    updateLessonLocation(isAdmin ? '' : owner, languageId, firstPage?.id);
   };
 
   const selectPublishedPage = (page, headingIndex) => {
     setPageSelection({ pageId: page.id, headingIndex, scroll: true });
     setExpandedChapter(page.chapter_id);
     setShowMobileSidebar(false);
+    updateLessonLocation(isAdmin ? '' : owner, selectedPackageLanguage, page.id);
   };
 
   const uploadProfileImage = async (event) => {
@@ -636,7 +664,7 @@ export default function LandingPage() {
     }
     const token = localStorage.getItem('gcaAuthToken');
     if (!token) {
-      setProfileImageError('Please sign out and log in again before uploading a profile image.');
+      goToLearningLogin(token);
       return;
     }
     setProfileImageSaving(true);
@@ -649,6 +677,7 @@ export default function LandingPage() {
         body: JSON.stringify({ profile_image }),
       });
       const payload = await response.json().catch(() => ({}));
+      if (response.status === 401) { goToLearningLogin(token); return; }
       if (!response.ok) throw new Error(payload.message || 'Unable to update the profile image.');
       const nextUser = { ...(profileUser || {}), profile_image: payload.profile_image };
       localStorage.setItem('gcaUser', JSON.stringify(nextUser));
@@ -661,23 +690,37 @@ export default function LandingPage() {
   };
 
   const signOut = () => {
-    localStorage.removeItem('gcaAuthToken');
-    localStorage.removeItem('gcaUser');
-    localStorage.removeItem('gcaEnrollment');
-    preview.choose(['', '', '']);
-    setProfileUser(null);
-    setEnrollment(null);
-    setShowProfileMenu(false);
-    setShowAccount(false);
+    forgetPendingLesson();
+    clearLearningSession();
+    location.replace('/');
   };
+
+  function closeEnrollment() {
+    forgetPendingLesson();
+    if (loginRequested) history.replaceState(history.state, '', '/');
+    setShowEnrollment(false);
+  }
+
+  function enterLearning(savedEnrollment, savedUser) {
+    const pending = pendingLesson(learnerId(savedUser, savedEnrollment));
+    if (savedUser?.role === 'Admin' && pending?.preview) {
+      location.replace('/?' + new URLSearchParams({ preview: pending.preview }));
+      return;
+    }
+    if (loginRequested) history.replaceState(history.state, '', '/');
+    setEnrollment(savedEnrollment);
+    setProfileUser(savedUser);
+    setShowEnrollment(false);
+  }
 
   return (
     <div className={`w-full text-xs ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900'}`}>
       {showEnrollment && !enrollment && (
         <EnrollmentGate
           initialName={accountName}
-          onClose={() => setShowEnrollment(false)}
-          onEnrolled={(savedEnrollment, savedUser) => { setEnrollment(savedEnrollment); if (savedUser) setProfileUser(savedUser); setShowEnrollment(false); }}
+          initialMode={loginRequested ? 'login' : 'choose'}
+          onClose={closeEnrollment}
+          onEnrolled={enterLearning}
         />
       )}
       {showAccount && enrollment && (

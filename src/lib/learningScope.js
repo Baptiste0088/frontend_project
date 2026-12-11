@@ -36,7 +36,7 @@ export function usePracticeProgress(userKey) {
       request?.abort();
       request = new AbortController();
       const { signal } = request;
-      learningRequest('progress', { signal }).then(data => {
+      learningRequest('progress', { signal, requestOwner: userKey }).then(data => {
         if (active && !signal.aborted) setState({ userKey, data });
       }).catch(error => { if (active && !signal.aborted) setState({ userKey, error: error.message }); });
     }

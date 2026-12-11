@@ -24,8 +24,8 @@ async function apiRequest(path, options = {}) {
   return payload;
 }
 
-export default function EnrollmentGate({ initialName = '', onEnrolled, onClose }) {
-  const [mode, setMode] = useState('choose');
+export default function EnrollmentGate({ initialName = '', initialMode = 'choose', onEnrolled, onClose }) {
+  const [mode, setMode] = useState(initialMode);
   const [step, setStep] = useState(0);
   const [form, setForm] = useState({ ...initialForm, full_name: initialName });
   const [loginStep, setLoginStep] = useState(0);

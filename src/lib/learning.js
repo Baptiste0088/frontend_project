@@ -1,15 +1,26 @@
 import { practiceSteps } from './practiceSteps';
 import { wordActivities, wordChapterId, wordPracticeNumber } from './wordPractice';
+import { goToLearningLogin } from './learningSession';
+import { checkedWordFile } from './checkedWordFiles';
 
-export async function learningRequest(path, options = {}) {
-  const { API_BASE_URL } = await import('./api');
+export async function learningRequest(path, { assignment, requestOwner, saveInterruptedWork, ...options } = {}) {
   const token = localStorage.getItem('gcaAuthToken');
+  const { API_BASE_URL } = await import('./api');
   const response = await fetch(API_BASE_URL + '/api/learning/' + path, {
     ...options, headers: { Authorization: 'Bearer ' + (token || '') },
   });
+  if (response.status === 401 && !options.signal?.aborted) {
+    if (saveInterruptedWork) await saveInterruptedWork();
+    goToLearningLogin(token, assignment, requestOwner);
+    throw new Error('Opening learner login…');
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : data.message || 'The learning service is unavailable. Please try again.');
   return data;
+}
+
+export function interruptedWorkKey(assignment) {
+  return JSON.stringify(['sign-in-draft', assignment.owner, assignment.key, assignment.publishedAt]);
 }
 
 export function previewKey(path) {
@@ -55,15 +66,22 @@ export function practiceLink(block, language, page, preview) {
   return (['code', 'practice'].includes(app) ? '/code-runner/?' : '/compiler/?') + params;
 }
 
-export async function finishPractice(assignment, work, details) {
+export async function finishPractice(assignment, work, details, onDraftSaved) {
   if (assignment.preview) return;
   const form = new FormData();
   form.append('work', work, 'exercise');
   form.append('details', JSON.stringify({ ...details, owner: assignment.owner }));
   const query = new URLSearchParams({ language_id: assignment.languageId });
   if (assignment.publishedAt) query.set('published_at', assignment.publishedAt);
+  const draftKey = interruptedWorkKey(assignment);
   await learningRequest('pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +
-    encodeURIComponent(assignment.block.id) + '/submission?' + query, { method: 'PUT', body: form });
+    encodeURIComponent(assignment.block.id) + '/submission?' + query, { method: 'PUT', body: form, assignment,
+      saveInterruptedWork: async () => {
+        try { await checkedWordFile(draftKey, { work, details }); }
+        catch { throw new Error('Your session expired. Copy or download your work before signing in again on the home page.'); }
+        onDraftSaved?.();
+      } });
+  await checkedWordFile(draftKey, null).catch(() => {});
   try { localStorage.setItem('gcaPracticeUpdated', crypto.randomUUID()); } catch { /* Focus also refreshes progress. */ }
 }
 

@@ -245,7 +245,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
               checks: result.map(item => item.correct), steps: submittedSteps.current,
               actions: [...evidence.actions], savedName: evidence.savedName,
               ...(isExcel ? { excelGuide: 1 } : {}),
-            });
+            }, () => { dirty.current = false; });
             try {
               if (!fileKey) throw new Error('No learner storage key');
               await checkedWordFile(fileKey, { file: new Blob([data.buffer]), actions: [...evidence.actions], savedName: evidence.savedName, confirmed: submittedSteps.current, excelGuide: isExcel ? 1 : undefined });

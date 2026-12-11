@@ -26,7 +26,7 @@ function Runner({ assignment, saved }) {
   const payload = assignment?.block.starter || legacy;
   const notes = assignment && !assignment.block.starter;
   const [confirmed, setConfirmed] = useState(saved?.steps || []);
-  const [passed, setPassed] = useState(Boolean(saved));
+  const [passed, setPassed] = useState(Boolean(saved && !saved.draft));
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
   const steps = assignment ? instructionList(assignment.block) : [];

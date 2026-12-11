@@ -2,8 +2,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import { goToLearningLogin, needsLearningLogin } from './lib/learningSession'
 
-createRoot(document.getElementById('root')).render(
+if (needsLearningLogin()) goToLearningLogin(null)
+else createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />
   </StrictMode>,
