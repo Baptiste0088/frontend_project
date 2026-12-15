@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import logo from '../assets/logo.jpeg';
 import { API_BASE_URL } from '../lib/api';
+import GoogleLearnerButton from './GoogleLearnerButton';
 
 const inputClass = 'w-full rounded-lg border border-slate-300 px-4 py-3.5 font-normal outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100';
 
@@ -19,7 +20,9 @@ async function apiRequest(path, options = {}) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const fieldError = payload.errors && Object.values(payload.errors)[0];
-    throw new Error(fieldError || payload.message || 'The request could not be completed.');
+    const error = new Error(fieldError || payload.message || payload.detail || 'The request could not be completed.');
+    error.status = response.status;
+    throw error;
   }
   return payload;
 }
@@ -28,6 +31,8 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
   const [mode, setMode] = useState(initialMode);
   const [step, setStep] = useState(0);
   const [form, setForm] = useState({ ...initialForm, full_name: initialName });
+  const [googleTicket, setGoogleTicket] = useState('');
+  const [renewGoogle, setRenewGoogle] = useState(false);
   const [loginStep, setLoginStep] = useState(0);
   const [adminLogin, setAdminLogin] = useState(false);
   const [loginForm, setLoginForm] = useState({ login: '', name: '' });
@@ -114,12 +119,14 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
     setSubmitting(true);
     setError('');
     try {
-      const payload = await apiRequest('/api/enrollments', { method: 'POST', body: JSON.stringify(form) });
+      const body = googleTicket ? { ...form, enrollment_ticket: googleTicket } : form;
+      const payload = await apiRequest('/api/enrollments', { method: 'POST', body: JSON.stringify(body) });
       localStorage.setItem('gcaEnrollment', JSON.stringify(payload.enrollment));
       if (payload.token) localStorage.setItem('gcaAuthToken', payload.token);
       if (payload.user) localStorage.setItem('gcaUser', JSON.stringify(payload.user));
       onEnrolled(payload.enrollment, payload.user || null);
     } catch (requestError) {
+      if (googleTicket && requestError.status === 401) setRenewGoogle(true);
       setError(requestError.message);
     } finally {
       setSubmitting(false);
@@ -147,28 +154,7 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
         return;
       }
       const payload = await apiRequest('/api/enrollments/login', { method: 'POST', body: JSON.stringify(loginForm) });
-      const needsEnrollment = payload.requires_enrollment || (payload.user && (!payload.user.occupation_id || !payload.user.level_id || !payload.user.trade_id));
-      if (needsEnrollment && payload.user?.uuid) {
-        const verifiedName = payload.user.full_name || [payload.user.first_name, payload.user.last_name].filter((value) => value && value !== '-').join(' ');
-        setForm({ ...initialForm, user_uuid: payload.user.uuid, full_name: verifiedName, email: payload.user.email || '' });
-        setMode('enroll');
-        setStep(0);
-        setLoginStep(0);
-        return;
-      }
-      if (!payload.user) throw new Error('The learner account could not be loaded. Please try again.');
-      const enrollment = {
-        user_uuid: payload.user.uuid,
-        full_name: [payload.user.first_name, payload.user.last_name].filter((value) => value && value !== '-').join(' '),
-        occupation_id: payload.user.occupation_id, occupation_name: payload.user.occupation_name, occupation_code: payload.user.occupation_code,
-        level_id: payload.user.level_id, level_name: payload.user.level_name, level_code: payload.user.level_code,
-        trade_id: payload.user.trade_id, trade_name: payload.user.trade_name, trade_code: payload.user.trade_code,
-        learner_type: payload.user.learner_type, student_id_type: payload.user.student_id_type, student_id_number: payload.user.student_id_number,
-      };
-      localStorage.setItem('gcaAuthToken', payload.token);
-      localStorage.setItem('gcaUser', JSON.stringify(payload.user));
-      localStorage.setItem('gcaEnrollment', JSON.stringify(enrollment));
-      onEnrolled(enrollment, payload.user);
+      completeLogin(payload);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -176,10 +162,46 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
     }
   };
 
-  const chooseMode = (nextMode) => { setMode(nextMode); setStep(0); setLoginStep(0); setLoginForm({ login: '', name: '' }); setError(''); };
+  const completeLogin = (payload) => {
+    setError('');
+    if (renewGoogle && payload.enrollment_ticket && payload.user?.email === form.email && (payload.user.uuid || '') === form.user_uuid) {
+      setGoogleTicket(payload.enrollment_ticket);
+      setRenewGoogle(false);
+      return;
+    }
+    setRenewGoogle(false);
+    const needsEnrollment = payload.requires_enrollment || (payload.user && (!payload.user.occupation_id || !payload.user.level_id || !payload.user.trade_id));
+    if (needsEnrollment && payload.user && (payload.user.uuid || payload.enrollment_ticket)) {
+      const verifiedName = payload.user.full_name || [payload.user.first_name, payload.user.last_name].filter((value) => value && value !== '-').join(' ');
+      setGoogleTicket(payload.enrollment_ticket || '');
+      setForm({ ...initialForm, user_uuid: payload.user.uuid, full_name: verifiedName, email: payload.user.email || '' });
+      setMode('enroll');
+      setStep(0);
+      setLoginStep(0);
+      return;
+    }
+    if (!payload.user || !payload.token) throw new Error('The learner account could not be loaded. Please try again.');
+    const enrollment = {
+      user_uuid: payload.user.uuid,
+      full_name: [payload.user.first_name, payload.user.last_name].filter((value) => value && value !== '-').join(' '),
+      occupation_id: payload.user.occupation_id, occupation_name: payload.user.occupation_name, occupation_code: payload.user.occupation_code,
+      level_id: payload.user.level_id, level_name: payload.user.level_name, level_code: payload.user.level_code,
+      trade_id: payload.user.trade_id, trade_name: payload.user.trade_name, trade_code: payload.user.trade_code,
+      learner_type: payload.user.learner_type, student_id_type: payload.user.student_id_type, student_id_number: payload.user.student_id_number,
+    };
+    localStorage.setItem('gcaAuthToken', payload.token);
+    localStorage.setItem('gcaUser', JSON.stringify(payload.user));
+    localStorage.setItem('gcaEnrollment', JSON.stringify(enrollment));
+    onEnrolled(enrollment, payload.user);
+  };
+
+  const chooseMode = (nextMode) => {
+    setGoogleTicket(''); setRenewGoogle(false); setForm({ ...initialForm, full_name: initialName });
+    setMode(nextMode); setStep(0); setLoginStep(0); setLoginForm({ login: '', name: '' }); setError('');
+  };
   const goBack = () => {
     setError('');
-    if (step === 0) setMode('choose');
+    if (step === 0) chooseMode('choose');
     else setStep((current) => current - 1);
   };
 
@@ -187,11 +209,11 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
 
     if (step === 0) return <fieldset className="grid gap-3"><legend className="mb-2 text-sm font-bold text-slate-700">Are you currently a student?</legend>{[['STUDENT', 'I am a student', 'Use your Index or SDMS number.'], ['NON_STUDENT', 'I am not a student', 'Use your phone number.']].map(([value, title, description]) => <button autoFocus={value === 'STUDENT'} key={value} type="button" onClick={() => setForm((current) => ({ ...current, learner_type: value, student_id_type: value === 'NON_STUDENT' ? 'PHONE' : (requiresIndexNumber ? 'INDEX' : 'SDMS'), student_id_number: '', student_id_confirmation: '' }))} className={`rounded-xl border-2 p-4 text-left transition ${form.learner_type === value ? 'border-blue-700 bg-blue-50' : 'border-slate-200 hover:border-blue-300'}`}><strong className="block text-[#082f55]">{title}</strong><span className="mt-1 block text-sm font-normal text-slate-500">{description}</span></button>)}</fieldset>;
     if (step === 1) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your full name?<input autoFocus className={inputClass} value={form.full_name} onChange={(event) => setForm((current) => ({ ...current, full_name: event.target.value }))} placeholder="Enter your full name" /></label>;
-    if (step === 2) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your email address?<input autoFocus type="email" className={inputClass} value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} placeholder="Enter your real email address" autoComplete="email" /><span className="text-xs font-normal text-slate-500">You can also use this email to log in.</span></label>;
+    if (step === 2) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your email address?<input autoFocus type="email" readOnly={Boolean(googleTicket)} className={inputClass} value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} placeholder="Enter your real email address" autoComplete="email" /><span className="text-xs font-normal text-slate-500">{googleTicket ? 'Verified by Google.' : 'You can also use this email to log in.'}</span></label>;
     if (step === 3) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your occupation?<select autoFocus className={inputClass} value={form.occupation_id} onChange={(event) => selectOccupation(event.target.value)}><option value="">Select occupation</option>{occupations.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>;
     if (step === 4) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your level?<select autoFocus className={inputClass} value={form.level_id} onChange={(event) => selectLevel(event.target.value)} disabled={loadingOptions}><option value="">Select level</option>{levels.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>;
     if (step === 5) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your trade?<select autoFocus className={inputClass} value={form.trade_id} onChange={(event) => setForm((current) => ({ ...current, trade_id: event.target.value }))} disabled={loadingOptions}><option value="">Select trade</option>{trades.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>;
-    if (step === 6) return <label className="grid gap-2 text-sm font-bold text-slate-700">Enter your {identifierName}<input autoFocus type={isNonStudent ? 'tel' : 'text'} className={`${inputClass} ${isNonStudent ? '' : 'uppercase'}`} value={form.student_id_number} onChange={(event) => setForm((current) => ({ ...current, student_id_number: isNonStudent ? event.target.value : event.target.value.toUpperCase() }))} placeholder={`Enter ${identifierName}`} /><span className="text-xs font-normal text-slate-500">You will use this number to log in.</span></label>;
+    if (step === 6) return <label className="grid gap-2 text-sm font-bold text-slate-700">Enter your {identifierName}<input autoFocus type={isNonStudent ? 'tel' : 'text'} className={`${inputClass} ${isNonStudent ? '' : 'uppercase'}`} value={form.student_id_number} onChange={(event) => setForm((current) => ({ ...current, student_id_number: isNonStudent ? event.target.value : event.target.value.toUpperCase() }))} placeholder={`Enter ${identifierName}`} /><span className="text-xs font-normal text-slate-500">{googleTicket ? 'This number identifies your enrollment.' : 'You will use this number to log in.'}</span></label>;
     return <label className="grid gap-2 text-sm font-bold text-slate-700">Enter your {identifierName} again<input autoFocus type={isNonStudent ? 'tel' : 'password'} className={inputClass} value={form.student_id_confirmation} onChange={(event) => setForm((current) => ({ ...current, student_id_confirmation: isNonStudent ? event.target.value : event.target.value.toUpperCase() }))} placeholder="Enter the same number again" /><span className="text-xs font-normal text-slate-500">This confirms your login number.</span></label>;
   };
 
@@ -207,6 +229,9 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
           {mode === 'choose' && <div className="mx-auto w-full max-w-md"><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Choose an option</p><h2 className="mt-2 text-2xl font-black text-[#082f55]">How would you like to continue?</h2><div className="mt-8 grid gap-4"><button type="button" onClick={() => chooseMode('enroll')} className="rounded-xl bg-[#ffd700] px-5 py-4 text-left font-black text-[#082f55]">Enroll as a new learner <span className="float-right">→</span></button><button type="button" onClick={() => chooseMode('login')} className="rounded-xl border-2 border-[#082f55] px-5 py-4 text-left font-black text-[#082f55]">Login to my account <span className="float-right">→</span></button></div></div>}
           {mode === 'login' && <form className="mx-auto grid w-full max-w-md gap-5" onSubmit={submitLogin}><div><button type="button" onClick={() => { if (loginStep === 1) { setLoginStep(0); setError(''); } else chooseMode('choose'); }} className="mb-5 text-sm font-bold text-blue-700">← Back</button><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Learner login</p><h2 className="mt-2 text-2xl font-black text-[#082f55]">{loginStep === 0 ? 'Enter your login' : adminLogin ? 'Administrator sign in' : 'Confirm one of your names'}</h2><p className="mt-2 text-sm text-slate-500">{loginStep === 0 ? 'Use your username, email, Index number, SDMS number, or phone number.' : adminLogin ? 'Enter the password for your administrator account.' : 'Enter either your first name or last name exactly as it appears in your enrollment.'}</p></div>{error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</div>}{loginStep === 0 ? <label className="grid gap-2 text-sm font-bold text-slate-700">Username, email, student number, or phone number<input autoFocus className="rounded-lg border border-slate-300 px-4 py-3.5 font-normal outline-none focus:border-blue-600" value={loginForm.login} onChange={(event) => setLoginForm((current) => ({ ...current, login: event.target.value }))} placeholder="Username, email, Index, SDMS, or phone" required /></label> : adminLogin ? <label className="grid gap-2 text-sm font-bold text-slate-700">Password<input autoFocus type="password" autoComplete="current-password" className={inputClass} value={loginForm.password || ''} onChange={e => setLoginForm({ ...loginForm, password: e.target.value })} required /></label> : <label className="grid gap-2 text-sm font-bold text-slate-700">First name or last name<input autoFocus className="rounded-lg border border-slate-300 px-4 py-3.5 font-normal outline-none focus:border-blue-600" value={loginForm.name} onChange={(event) => setLoginForm((current) => ({ ...current, name: event.target.value }))} placeholder="Enter one name" required /></label>}<button type="submit" disabled={submitting} className="rounded-lg bg-[#082f55] px-5 py-3.5 font-black text-white disabled:opacity-60">{submitting ? 'Checking…' : (loginStep === 0 ? 'Continue' : 'Login')}</button></form>}
           {mode === 'enroll' && <form className="mx-auto w-full max-w-md" onSubmit={submitEnrollment}><div className="mb-7"><div className="mb-4 flex items-center justify-between text-xs font-bold text-slate-500"><span>Step {step + 1} of {enrollmentSteps.length}</span><span>{enrollmentSteps[step]}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#ffd700] transition-all" style={{ width: `${((step + 1) / enrollmentSteps.length) * 100}%` }} /></div><h2 className="mt-6 text-2xl font-black text-[#082f55]">Complete your enrollment</h2></div>{error && <div className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</div>}{loading ? <p className="rounded-lg bg-slate-50 p-5 text-slate-600">Loading…</p> : enrollmentField()}<div className="mt-8 flex gap-3"><button type="button" onClick={goBack} className="rounded-lg border border-slate-300 px-5 py-3 font-bold text-slate-700">← Back</button>{step < enrollmentSteps.length - 1 ? <button type="button" onClick={goNext} disabled={loadingOptions} className="ml-auto rounded-lg bg-[#ffd700] px-6 py-3 font-black text-[#082f55] disabled:opacity-60">Next →</button> : <button type="submit" disabled={submitting} className="ml-auto rounded-lg bg-[#ffd700] px-6 py-3 font-black text-[#082f55] disabled:opacity-60">{submitting ? 'Enrolling…' : 'Enroll and start'}</button>}</div></form>}
+          {!submitting && (renewGoogle || (!googleTicket && (mode === 'choose' || (mode === 'login' && loginStep === 0) || (mode === 'enroll' && step === 0)))) && (
+            <GoogleLearnerButton key={mode} mode={mode} request={apiRequest} onAuthenticated={completeLogin} />
+          )}
         </section>
       </div>
     </main>
