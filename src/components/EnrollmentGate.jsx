@@ -7,7 +7,7 @@ const inputClass = 'w-full rounded-lg border border-slate-300 px-4 py-3.5 font-n
 
 const initialForm = {
   learner_type: '', full_name: '', email: '', student_id_type: 'SDMS', student_id_number: '', student_id_confirmation: '',
-  occupation_id: '', level_id: '', trade_id: '', user_uuid: '',
+  occupation_id: '', level_id: '', trade_id: '', trade_ids: [], user_uuid: '',
 };
 
 const enrollmentSteps = ['Learner type', 'Full name', 'Email', 'Occupation', 'Level', 'Trade', 'Login number', 'Confirm number'];
@@ -60,7 +60,7 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
   const selectOccupation = async (occupationId) => {
     const occupation = occupations.find((item) => item.id === occupationId);
     const studentIdType = form.learner_type === 'NON_STUDENT' ? 'PHONE' : (/\b(REB|TVET)\b/i.test(occupation?.name || '') ? 'INDEX' : 'SDMS');
-    setForm((current) => ({ ...current, occupation_id: occupationId, level_id: '', trade_id: '', student_id_type: studentIdType, student_id_number: '', student_id_confirmation: '' }));
+    setForm((current) => ({ ...current, occupation_id: occupationId, level_id: '', trade_id: '', trade_ids: [], student_id_type: studentIdType, student_id_number: '', student_id_confirmation: '' }));
     setLevels([]);
     setTrades([]);
     setError('');
@@ -77,7 +77,7 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
   };
 
   const selectLevel = async (levelId) => {
-    setForm((current) => ({ ...current, level_id: levelId, trade_id: '' }));
+    setForm((current) => ({ ...current, level_id: levelId, trade_id: '', trade_ids: [] }));
     setTrades([]);
     setError('');
     if (!levelId) return;
@@ -98,7 +98,7 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
     if (step === 2 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return 'Enter a valid email address.';
     if (step === 3 && !form.occupation_id) return 'Select your occupation.';
     if (step === 4 && !form.level_id) return 'Select your level.';
-    if (step === 5 && !form.trade_id) return 'Select your trade.';
+    if (step === 5 && form.trade_ids.length === 0) return 'Select at least one trade.';
     if (step === 6 && form.student_id_number.trim().length < 2) return `Enter your ${identifierName}.`;
     const normalizeIdentifier = (value) => isNonStudent ? value.replace(/\D/g, '') : value.trim().toUpperCase();
     if (step === 7 && normalizeIdentifier(form.student_id_confirmation) !== normalizeIdentifier(form.student_id_number)) return 'The two numbers must match.';
@@ -187,6 +187,7 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
       occupation_id: payload.user.occupation_id, occupation_name: payload.user.occupation_name, occupation_code: payload.user.occupation_code,
       level_id: payload.user.level_id, level_name: payload.user.level_name, level_code: payload.user.level_code,
       trade_id: payload.user.trade_id, trade_name: payload.user.trade_name, trade_code: payload.user.trade_code,
+      trade_ids: payload.user.trade_ids || [payload.user.trade_id], trades: payload.user.trades || [],
       learner_type: payload.user.learner_type, student_id_type: payload.user.student_id_type, student_id_number: payload.user.student_id_number,
     };
     localStorage.setItem('gcaAuthToken', payload.token);
@@ -212,7 +213,7 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
     if (step === 2) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your email address?<input autoFocus type="email" readOnly={Boolean(googleTicket)} className={inputClass} value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} placeholder="Enter your real email address" autoComplete="email" /><span className="text-xs font-normal text-slate-500">{googleTicket ? 'Verified by Google.' : 'You can also use this email to log in.'}</span></label>;
     if (step === 3) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your occupation?<select autoFocus className={inputClass} value={form.occupation_id} onChange={(event) => selectOccupation(event.target.value)}><option value="">Select occupation</option>{occupations.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>;
     if (step === 4) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your level?<select autoFocus className={inputClass} value={form.level_id} onChange={(event) => selectLevel(event.target.value)} disabled={loadingOptions}><option value="">Select level</option>{levels.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>;
-    if (step === 5) return <label className="grid gap-2 text-sm font-bold text-slate-700">What is your trade?<select autoFocus className={inputClass} value={form.trade_id} onChange={(event) => setForm((current) => ({ ...current, trade_id: event.target.value }))} disabled={loadingOptions}><option value="">Select trade</option>{trades.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>;
+    if (step === 5) return <fieldset className="grid gap-3"><legend className="text-sm font-bold text-slate-700">Which trades do you want to learn?</legend><p className="text-xs text-slate-500">Select one or more trades.</p><div className="grid max-h-64 gap-2 overflow-y-auto pr-1">{trades.map((item, index) => { const selected = form.trade_ids.includes(item.id); return <label key={item.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 px-4 py-3 transition ${selected ? 'border-blue-700 bg-blue-50' : 'border-slate-200 hover:border-blue-300'}`}><input autoFocus={index === 0} type="checkbox" checked={selected} onChange={() => setForm((current) => { const tradeIds = selected ? current.trade_ids.filter((id) => id !== item.id) : [...current.trade_ids, item.id]; return { ...current, trade_ids: tradeIds, trade_id: tradeIds[0] || '' }; })} className="h-5 w-5 accent-blue-700" /><span className="font-bold text-[#082f55]">{item.name}</span></label>; })}</div></fieldset>;
     if (step === 6) return <label className="grid gap-2 text-sm font-bold text-slate-700">Enter your {identifierName}<input autoFocus type={isNonStudent ? 'tel' : 'text'} className={`${inputClass} ${isNonStudent ? '' : 'uppercase'}`} value={form.student_id_number} onChange={(event) => setForm((current) => ({ ...current, student_id_number: isNonStudent ? event.target.value : event.target.value.toUpperCase() }))} placeholder={`Enter ${identifierName}`} /><span className="text-xs font-normal text-slate-500">{googleTicket ? 'This number identifies your enrollment.' : 'You will use this number to log in.'}</span></label>;
     return <label className="grid gap-2 text-sm font-bold text-slate-700">Enter your {identifierName} again<input autoFocus type={isNonStudent ? 'tel' : 'password'} className={inputClass} value={form.student_id_confirmation} onChange={(event) => setForm((current) => ({ ...current, student_id_confirmation: isNonStudent ? event.target.value : event.target.value.toUpperCase() }))} placeholder="Enter the same number again" /><span className="text-xs font-normal text-slate-500">This confirms your login number.</span></label>;
   };

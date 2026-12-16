@@ -503,16 +503,21 @@ export default function LandingPage() {
   const [showEnrollment, setShowEnrollment] = useState(loginRequested);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
+  const [accountTrades, setAccountTrades] = useState([]);
+  const [accountTradeIds, setAccountTradeIds] = useState([]);
+  const [accountTradeSaving, setAccountTradeSaving] = useState(false);
+  const [accountTradeError, setAccountTradeError] = useState('');
   const [profileImageSaving, setProfileImageSaving] = useState(false);
   const [profileImageError, setProfileImageError] = useState('');
   const [weeklyBestLearners, setWeeklyBestLearners] = useState([]);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [selectedLearningPath, setSelectedLearningPath] = useState('word');
   const [catalog, setCatalog] = useState(null);
-  const tradeId = enrollment?.trade_id;
+  const tradeIds = enrollment?.trade_ids?.filter(Boolean)?.length ? enrollment.trade_ids : (enrollment?.trade_id ? [enrollment.trade_id] : []);
+  const tradeKey = tradeIds.join(',');
   const hasLearningAccess = Boolean(enrollment);
-  const currentCatalog = catalog?.tradeId === tradeId ? catalog : null;
-  const packageLoading = Boolean(tradeId && !currentCatalog);
+  const currentCatalog = catalog?.tradeKey === tradeKey ? catalog : null;
+  const packageLoading = Boolean(tradeIds.length && !currentCatalog);
   const { languages: packageLanguages = [], chapters: packageChapters = {}, pages: packagePages = {}, error: packageError = '' } = currentCatalog || {};
   const [selectedPackageLanguage, setSelectedPackageLanguage] = useState('');
   const [expandedChapter, setExpandedChapter] = useState('');
@@ -550,14 +555,14 @@ export default function LandingPage() {
   const fullName = enrollment?.full_name || 'Sample learner';
   const occupation = enrollment?.occupation_name || 'Choose occupation';
   const enrolledLevel = enrollment?.level_name || 'Choose level';
-  const enrolledTrade = enrollment?.trade_name || 'Choose trade';
+  const enrolledTrade = enrollment?.trades?.map((trade) => trade.name).filter(Boolean).join(', ') || enrollment?.trade_name || 'Choose trade';
   const displayedProgress = progress ? (progress.total ? Math.floor(100 * progress.completed / progress.total) : 0) : null;
   const profileImage = profileImageUrl(profileUser?.profile_image || profileUser?.profileImage || profileUser?.avatar_url) || logo;
   const selectedLanguageChapters = packageChapters[selectedPackageLanguage] || [];
   const publishedLessonPages = selectedLanguageChapters.flatMap((chapter) => packagePages[chapter.id] || []);
   const activePackagePage = Object.values(packagePages).flat().find((page) => page.id === selectedPackagePage);
   const activities = activePackagePage ? exercisesOnPage(activePackagePage, packageLanguages.find(item => item.id === selectedPackageLanguage)?.name) : [];
-  const showEmptyLesson = enrollment && !activePackagePage && (!enrollment.trade_id || !packageLoading);
+  const showEmptyLesson = enrollment && !activePackagePage && (!tradeIds.length || !packageLoading);
   const activePackagePageIndex = publishedLessonPages.findIndex((page) => page.id === selectedPackagePage);
   const previousPackagePage = activePackagePageIndex > 0 ? publishedLessonPages[activePackagePageIndex - 1] : null;
   const nextPackagePage = activePackagePageIndex >= 0 && activePackagePageIndex < publishedLessonPages.length - 1 ? publishedLessonPages[activePackagePageIndex + 1] : null;
@@ -584,6 +589,19 @@ export default function LandingPage() {
     return () => { cancelled = true; };
   }, [hasLearningAccess]);
 
+  useEffect(() => {
+    if (!showAccount || !enrollment?.level_id) return;
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/levels/${enrollment.level_id}/trades`, { signal: controller.signal })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.message || 'Unable to load your available trades.');
+        setAccountTrades(payload.trades || []);
+      })
+      .catch(error => { if (!controller.signal.aborted) setAccountTradeError(error.message); });
+    return () => controller.abort();
+  }, [showAccount, enrollment?.level_id]);
+
   const openCatalog = useEffectEvent(loaded => {
     setCatalog(loaded);
     const direct = Object.fromEntries(new URLSearchParams(location.search));
@@ -605,20 +623,22 @@ export default function LandingPage() {
 
   const readyToResume = isAdmin || !owner || Boolean(progressState);
   useEffect(() => {
-    if (!tradeId || !readyToResume) return;
+    const catalogTradeIds = tradeKey.split(',').filter(Boolean);
+    if (!catalogTradeIds.length || !readyToResume) return;
     const controller = new AbortController();
     const { signal } = controller;
-    getTradeLanguages(tradeId, signal)
-      .then(async items => {
+    Promise.all(catalogTradeIds.map(tradeId => getTradeLanguages(tradeId, signal)))
+      .then(async groupsByTrade => {
+        const items = [...new Map(groupsByTrade.flat().map(language => [language.id, language])).values()];
         const languages = orderLearnerCourses(items);
         const groups = await Promise.all(languages.map(language => loadPublishedLanguage(language, signal)));
-        if (!signal.aborted) openCatalog({ tradeId, languages,
+        if (!signal.aborted) openCatalog({ tradeKey, languages,
           chapters: Object.fromEntries(groups.map(group => [group.languageId, group.chapters])),
           pages: Object.fromEntries(groups.flatMap(group => group.pageEntries)) });
       })
-      .catch(error => { if (!signal.aborted) setCatalog({ tradeId, error: error.message }); });
+      .catch(error => { if (!signal.aborted) setCatalog({ tradeKey, error: error.message }); });
     return () => controller.abort();
-  }, [tradeId, owner, readyToResume]);
+  }, [tradeKey, owner, readyToResume]);
 
   const _selectLevel = (levelId) => {
     if (!enrollment) { setShowEnrollment(true); return; }
@@ -695,6 +715,44 @@ export default function LandingPage() {
     location.replace('/');
   };
 
+  const openAccount = () => {
+    setAccountTradeIds(tradeIds);
+    setAccountTradeError('');
+    setAccountTrades([]);
+    setShowAccount(true);
+    setShowProfileMenu(false);
+  };
+
+  const saveAccountTrades = async () => {
+    if (accountTradeIds.length === 0) { setAccountTradeError('Select at least one trade.'); return; }
+    setAccountTradeSaving(true);
+    setAccountTradeError('');
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/enrollments/me/trades`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('gcaAuthToken') || ''}` },
+        body: JSON.stringify({ trade_ids: accountTradeIds }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || payload.message || 'Unable to update your trades.');
+      const primaryTrade = payload.trades?.find(trade => trade.id === payload.trade_id);
+      const nextEnrollment = {
+        ...savedEnrollment, ...payload,
+        trade_name: primaryTrade?.name || savedEnrollment.trade_name,
+        trade_code: primaryTrade?.code || savedEnrollment.trade_code,
+      };
+      const nextUser = { ...profileUser, ...payload, trade_name: nextEnrollment.trade_name, trade_code: nextEnrollment.trade_code };
+      localStorage.setItem('gcaEnrollment', JSON.stringify(nextEnrollment));
+      localStorage.setItem('gcaUser', JSON.stringify(nextUser));
+      setEnrollment(nextEnrollment);
+      setProfileUser(nextUser);
+    } catch (error) {
+      setAccountTradeError(error.message);
+    } finally {
+      setAccountTradeSaving(false);
+    }
+  };
+
   function closeEnrollment() {
     forgetPendingLesson();
     if (loginRequested) history.replaceState(history.state, '', '/');
@@ -743,8 +801,17 @@ export default function LandingPage() {
               <div><dt className="text-xs font-bold uppercase text-slate-500">Username</dt><dd className="mt-1 font-bold">{profileUser?.username || enrollment.login_username || enrollment.student_id_number || 'Student account'}</dd></div>
               <div><dt className="text-xs font-bold uppercase text-slate-500">Occupation</dt><dd className="mt-1 font-bold">{occupation}</dd></div>
               <div><dt className="text-xs font-bold uppercase text-slate-500">Level</dt><dd className="mt-1 font-bold">{enrolledLevel}</dd></div>
-              <div><dt className="text-xs font-bold uppercase text-slate-500">Trade</dt><dd className="mt-1 font-bold">{enrolledTrade}</dd></div>
+              <div><dt className="text-xs font-bold uppercase text-slate-500">Trades</dt><dd className="mt-1 font-bold">{enrolledTrade}</dd></div>
             </dl>
+            <div className="mt-6 border-t border-slate-200 pt-5">
+              <h3 className="text-sm font-black text-[#082f55]">Manage trades</h3>
+              <p className="mt-1 text-xs text-slate-500">Select every trade you want to learn.</p>
+              <div className="mt-3 grid max-h-44 gap-2 overflow-y-auto pr-1">
+                {accountTrades.map(trade => <label key={trade.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5"><input type="checkbox" checked={accountTradeIds.includes(trade.id)} onChange={() => setAccountTradeIds(current => current.includes(trade.id) ? current.filter(id => id !== trade.id) : [...current, trade.id])} className="h-4 w-4 accent-blue-700" /><span className="font-bold">{trade.name}</span></label>)}
+              </div>
+              {accountTradeError && <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{accountTradeError}</p>}
+              <button type="button" onClick={saveAccountTrades} disabled={accountTradeSaving || accountTrades.length === 0} className="mt-4 rounded-lg bg-[#082f55] px-4 py-2.5 text-xs font-black text-white disabled:opacity-50">{accountTradeSaving ? 'Saving…' : 'Save trades'}</button>
+            </div>
           </section>
         </div>
       )}
@@ -797,7 +864,7 @@ export default function LandingPage() {
                 </div>
                 {enrollment ? <button type="button" onClick={() => setShowProfileMenu((current) => !current)} className="rounded-full" aria-expanded={showProfileMenu} aria-label="Open profile menu"><img src={profileImage} alt={`${fullName} profile`} className="h-8 w-8 rounded-full object-cover" /></button> : <img src={profileImage} alt={`${fullName} profile`} className="h-8 w-8 rounded-full object-cover" />}
                 {showProfileMenu && enrollment && <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-left shadow-xl">
-                  <button type="button" onClick={() => { setShowAccount(true); setShowProfileMenu(false); }} className="block w-full px-4 py-2.5 text-left text-sm font-bold text-[#082f55] hover:bg-slate-100">My account</button>
+                  <button type="button" onClick={openAccount} className="block w-full px-4 py-2.5 text-left text-sm font-bold text-[#082f55] hover:bg-slate-100">My account</button>
                   <button type="button" onClick={signOut} className="block w-full border-t border-slate-100 px-4 py-2.5 text-left text-sm font-bold text-red-600 hover:bg-red-50">Sign out</button>
                 </div>}
               </div>
@@ -855,7 +922,7 @@ export default function LandingPage() {
                       {hasHeadings && <span className="shrink-0" aria-hidden="true">{expanded ? '▾' : '▸'}</span>}
                     </button>
                     {expanded && <div className={darkMode ? 'bg-slate-950' : 'bg-white'}>
-                      {publishedPages.map(page => page.headings.map(heading => (
+                      {publishedPages.flatMap(page => page.headings.map(heading => (
                         <button type="button" key={`${page.id}-${heading.index}`} onClick={() => selectPublishedPage(page, heading.index)}
                           aria-current={selectedPackagePage === page.id && heading.index === (pageSelection.headingIndex ?? page.headings[0].index) ? 'location' : undefined}
                           className={`flex w-full items-baseline gap-2 border-t py-2.5 pr-4 text-left ${heading.tag === 'h3' ? 'pl-10' : 'pl-6'} ${darkMode ? 'border-slate-800 text-slate-300 hover:bg-slate-800' : 'border-slate-100 text-slate-700 hover:bg-slate-100'}`}>
