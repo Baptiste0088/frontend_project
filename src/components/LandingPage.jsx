@@ -514,10 +514,14 @@ export default function LandingPage() {
   const [selectedLearningPath, setSelectedLearningPath] = useState('word');
   const [catalog, setCatalog] = useState(null);
   const tradeIds = enrollment?.trade_ids?.filter(Boolean)?.length ? enrollment.trade_ids : (enrollment?.trade_id ? [enrollment.trade_id] : []);
-  const tradeKey = tradeIds.join(',');
+  const [selectedTradeId, setSelectedTradeId] = useState(() => {
+    const rememberedTrade = localStorage.getItem('gcaSelectedTrade');
+    return tradeIds.includes(rememberedTrade) ? rememberedTrade : (tradeIds[0] || '');
+  });
+  const activeTradeId = tradeIds.includes(selectedTradeId) ? selectedTradeId : (tradeIds[0] || '');
   const hasLearningAccess = Boolean(enrollment);
-  const currentCatalog = catalog?.tradeKey === tradeKey ? catalog : null;
-  const packageLoading = Boolean(tradeIds.length && !currentCatalog);
+  const currentCatalog = catalog?.tradeId === activeTradeId ? catalog : null;
+  const packageLoading = Boolean(activeTradeId && !currentCatalog);
   const { languages: packageLanguages = [], chapters: packageChapters = {}, pages: packagePages = {}, error: packageError = '' } = currentCatalog || {};
   const [selectedPackageLanguage, setSelectedPackageLanguage] = useState('');
   const [expandedChapter, setExpandedChapter] = useState('');
@@ -555,14 +559,16 @@ export default function LandingPage() {
   const fullName = enrollment?.full_name || 'Sample learner';
   const occupation = enrollment?.occupation_name || 'Choose occupation';
   const enrolledLevel = enrollment?.level_name || 'Choose level';
-  const enrolledTrade = enrollment?.trades?.map((trade) => trade.name).filter(Boolean).join(', ') || enrollment?.trade_name || 'Choose trade';
+  const enrolledTrades = enrollment?.trades?.length ? enrollment.trades : (enrollment?.trade_id ? [{ id: enrollment.trade_id, name: enrollment.trade_name, code: enrollment.trade_code }] : []);
+  const enrolledTrade = enrolledTrades.map((trade) => trade.name).filter(Boolean).join(', ') || 'Choose trade';
+  const activeTrade = enrolledTrades.find((trade) => trade.id === activeTradeId) || enrolledTrades[0];
   const displayedProgress = progress ? (progress.total ? Math.floor(100 * progress.completed / progress.total) : 0) : null;
   const profileImage = profileImageUrl(profileUser?.profile_image || profileUser?.profileImage || profileUser?.avatar_url) || logo;
   const selectedLanguageChapters = packageChapters[selectedPackageLanguage] || [];
   const publishedLessonPages = selectedLanguageChapters.flatMap((chapter) => packagePages[chapter.id] || []);
   const activePackagePage = Object.values(packagePages).flat().find((page) => page.id === selectedPackagePage);
   const activities = activePackagePage ? exercisesOnPage(activePackagePage, packageLanguages.find(item => item.id === selectedPackageLanguage)?.name) : [];
-  const showEmptyLesson = enrollment && !activePackagePage && (!tradeIds.length || !packageLoading);
+  const showEmptyLesson = enrollment && !activePackagePage && (!activeTradeId || !packageLoading);
   const activePackagePageIndex = publishedLessonPages.findIndex((page) => page.id === selectedPackagePage);
   const previousPackagePage = activePackagePageIndex > 0 ? publishedLessonPages[activePackagePageIndex - 1] : null;
   const nextPackagePage = activePackagePageIndex >= 0 && activePackagePageIndex < publishedLessonPages.length - 1 ? publishedLessonPages[activePackagePageIndex + 1] : null;
@@ -623,22 +629,20 @@ export default function LandingPage() {
 
   const readyToResume = isAdmin || !owner || Boolean(progressState);
   useEffect(() => {
-    const catalogTradeIds = tradeKey.split(',').filter(Boolean);
-    if (!catalogTradeIds.length || !readyToResume) return;
+    if (!activeTradeId || !readyToResume) return;
     const controller = new AbortController();
     const { signal } = controller;
-    Promise.all(catalogTradeIds.map(tradeId => getTradeLanguages(tradeId, signal)))
-      .then(async groupsByTrade => {
-        const items = [...new Map(groupsByTrade.flat().map(language => [language.id, language])).values()];
+    getTradeLanguages(activeTradeId, signal)
+      .then(async items => {
         const languages = orderLearnerCourses(items);
         const groups = await Promise.all(languages.map(language => loadPublishedLanguage(language, signal)));
-        if (!signal.aborted) openCatalog({ tradeKey, languages,
+        if (!signal.aborted) openCatalog({ tradeId: activeTradeId, languages,
           chapters: Object.fromEntries(groups.map(group => [group.languageId, group.chapters])),
           pages: Object.fromEntries(groups.flatMap(group => group.pageEntries)) });
       })
-      .catch(error => { if (!signal.aborted) setCatalog({ tradeKey, error: error.message }); });
+      .catch(error => { if (!signal.aborted) setCatalog({ tradeId: activeTradeId, error: error.message }); });
     return () => controller.abort();
-  }, [tradeKey, owner, readyToResume]);
+  }, [activeTradeId, owner, readyToResume]);
 
   const _selectLevel = (levelId) => {
     if (!enrollment) { setShowEnrollment(true); return; }
@@ -723,6 +727,12 @@ export default function LandingPage() {
     setShowProfileMenu(false);
   };
 
+  const selectTrade = (tradeId) => {
+    setSelectedTradeId(tradeId);
+    localStorage.setItem('gcaSelectedTrade', tradeId);
+    setShowMobileSidebar(false);
+  };
+
   const saveAccountTrades = async () => {
     if (accountTradeIds.length === 0) { setAccountTradeError('Select at least one trade.'); return; }
     setAccountTradeSaving(true);
@@ -742,6 +752,10 @@ export default function LandingPage() {
         trade_code: primaryTrade?.code || savedEnrollment.trade_code,
       };
       const nextUser = { ...profileUser, ...payload, trade_name: nextEnrollment.trade_name, trade_code: nextEnrollment.trade_code };
+      if (!payload.trade_ids.includes(activeTradeId)) {
+        setSelectedTradeId(payload.trade_id);
+        localStorage.setItem('gcaSelectedTrade', payload.trade_id);
+      }
       localStorage.setItem('gcaEnrollment', JSON.stringify(nextEnrollment));
       localStorage.setItem('gcaUser', JSON.stringify(nextUser));
       setEnrollment(nextEnrollment);
@@ -856,7 +870,7 @@ export default function LandingPage() {
               </div>
               <div className="profile-meta-card trade-card hidden 2xl:block">
                 <span>Trade</span>
-                <strong>{enrolledTrade}</strong>
+                <strong>{activeTrade?.name || 'Choose trade'}</strong>
               </div>
               <div className="profile-card relative flex items-center gap-2">
                 <div className="min-w-0 text-right">
@@ -873,6 +887,12 @@ export default function LandingPage() {
           </div>
           {isAdmin && <CurriculumFilters preview={preview} />}
           {enrollment && <div className="mt-2 min-w-0 border-t border-slate-200 pt-2">
+            {enrolledTrades.length > 1 && <div role="group" aria-label="Choose a trade" className="flex min-w-0 items-center gap-2 overflow-x-auto pb-2">
+              {enrolledTrades.map((trade) => {
+                const selected = activeTradeId === trade.id;
+                return <button type="button" key={trade.id} onClick={() => selectTrade(trade.id)} aria-pressed={selected} className={`shrink-0 rounded-lg border px-3 py-1.5 text-[11px] font-black transition ${selected ? 'border-[#082f55] bg-[#082f55] text-white' : 'border-slate-300 bg-white text-[#082f55] hover:border-blue-500'}`}>{trade.name}</button>;
+              })}
+            </div>}
             <div role="group" aria-label="Choose a language" className="language-row flex min-w-0 items-center gap-2 overflow-x-auto">
               {packageLoading && <span className="px-2 text-[11px] text-slate-500">Loading…</span>}
               {packageLanguages.map((language) => {
