@@ -235,6 +235,25 @@ textarea {
   border-left-color: #f2b705 !important;
 }
 
+#practice .profile-meta-card.trade-card select {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0 20px 0 0;
+  color: #071d35;
+  background-color: transparent;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 18px;
+  cursor: pointer;
+  outline: none;
+}
+
+#practice .profile-meta-card.trade-card select:focus-visible {
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px #93c5fd;
+}
+
 #practice .profile-meta-card.progress-card {
   border-left-color: #16a34a !important;
 }

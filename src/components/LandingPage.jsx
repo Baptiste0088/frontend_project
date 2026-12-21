@@ -868,10 +868,12 @@ export default function LandingPage() {
                 <span>Level</span>
                 <strong>{enrolledLevel}</strong>
               </div>
-              <div className="profile-meta-card trade-card hidden 2xl:block">
+              <label className="profile-meta-card trade-card">
                 <span>Trade</span>
-                <strong>{activeTrade?.name || 'Choose trade'}</strong>
-              </div>
+                {enrolledTrades.length > 1 ? <select aria-label="Choose a trade" value={activeTradeId} onChange={(event) => selectTrade(event.target.value)}>
+                  {enrolledTrades.map((trade) => <option key={trade.id} value={trade.id}>{trade.name}</option>)}
+                </select> : <strong>{activeTrade?.name || 'Choose trade'}</strong>}
+              </label>
               <div className="profile-card relative flex items-center gap-2">
                 <div className="min-w-0 text-right">
                   <strong className="block max-w-40 truncate" title={fullName}>{fullName}</strong>
@@ -887,12 +889,6 @@ export default function LandingPage() {
           </div>
           {isAdmin && <CurriculumFilters preview={preview} />}
           {enrollment && <div className="mt-2 min-w-0 border-t border-slate-200 pt-2">
-            {enrolledTrades.length > 1 && <div role="group" aria-label="Choose a trade" className="flex min-w-0 items-center gap-2 overflow-x-auto pb-2">
-              {enrolledTrades.map((trade) => {
-                const selected = activeTradeId === trade.id;
-                return <button type="button" key={trade.id} onClick={() => selectTrade(trade.id)} aria-pressed={selected} className={`shrink-0 rounded-lg border px-3 py-1.5 text-[11px] font-black transition ${selected ? 'border-[#082f55] bg-[#082f55] text-white' : 'border-slate-300 bg-white text-[#082f55] hover:border-blue-500'}`}>{trade.name}</button>;
-              })}
-            </div>}
             <div role="group" aria-label="Choose a language" className="language-row flex min-w-0 items-center gap-2 overflow-x-auto">
               {packageLoading && <span className="px-2 text-[11px] text-slate-500">Loading…</span>}
               {packageLanguages.map((language) => {
