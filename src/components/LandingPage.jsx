@@ -182,6 +182,23 @@ function curriculumTradeKey(enrollment) {
   return 'ALL';
 }
 
+function learningPathKey(path) {
+  if (!path?.trade_id) return '';
+  return [path?.occupation_id || '', path?.level_id || '', path?.trade_id || ''].join(':');
+}
+
+function enrollmentLearningPaths(enrollment) {
+  if (enrollment?.learning_paths?.length) return enrollment.learning_paths;
+  const trades = enrollment?.trades?.length
+    ? enrollment.trades
+    : (enrollment?.trade_id ? [{ id: enrollment.trade_id, name: enrollment.trade_name, code: enrollment.trade_code }] : []);
+  return trades.map(trade => ({
+    occupation_id: enrollment?.occupation_id, occupation_name: enrollment?.occupation_name, occupation_code: enrollment?.occupation_code,
+    level_id: enrollment?.level_id, level_name: enrollment?.level_name, level_code: enrollment?.level_code,
+    trade_id: trade.id, trade_name: trade.name, trade_code: trade.code,
+  }));
+}
+
 const officeBlockNames = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint' };
 
 function PracticeBlock({ block, languageId, pageId, preview, done }) {
@@ -503,6 +520,11 @@ export default function LandingPage() {
   const [showEnrollment, setShowEnrollment] = useState(loginRequested);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
+  const [accountPaths, setAccountPaths] = useState([]);
+  const [accountOccupations, setAccountOccupations] = useState([]);
+  const [accountOccupationId, setAccountOccupationId] = useState('');
+  const [accountLevels, setAccountLevels] = useState([]);
+  const [accountLevelId, setAccountLevelId] = useState('');
   const [accountTrades, setAccountTrades] = useState([]);
   const [accountTradeIds, setAccountTradeIds] = useState([]);
   const [accountTradeSaving, setAccountTradeSaving] = useState(false);
@@ -513,12 +535,17 @@ export default function LandingPage() {
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [selectedLearningPath, setSelectedLearningPath] = useState('word');
   const [catalog, setCatalog] = useState(null);
-  const tradeIds = enrollment?.trade_ids?.filter(Boolean)?.length ? enrollment.trade_ids : (enrollment?.trade_id ? [enrollment.trade_id] : []);
-  const [selectedTradeId, setSelectedTradeId] = useState(() => {
+  const learningPaths = enrollmentLearningPaths(enrollment);
+  const learningPathKeys = learningPaths.map(learningPathKey);
+  const [selectedEnrollmentPath, setSelectedEnrollmentPath] = useState(() => {
+    const rememberedPath = localStorage.getItem('gcaSelectedLearningPath');
+    if (learningPathKeys.includes(rememberedPath)) return rememberedPath;
     const rememberedTrade = localStorage.getItem('gcaSelectedTrade');
-    return tradeIds.includes(rememberedTrade) ? rememberedTrade : (tradeIds[0] || '');
+    return learningPathKey(learningPaths.find(path => path.trade_id === rememberedTrade) || learningPaths[0]);
   });
-  const activeTradeId = tradeIds.includes(selectedTradeId) ? selectedTradeId : (tradeIds[0] || '');
+  const activeEnrollmentPath = learningPaths.find(path => learningPathKey(path) === selectedEnrollmentPath) || learningPaths[0];
+  const activeEnrollmentPathKey = learningPathKey(activeEnrollmentPath);
+  const activeTradeId = activeEnrollmentPath?.trade_id || '';
   const hasLearningAccess = Boolean(enrollment);
   const currentCatalog = catalog?.tradeId === activeTradeId ? catalog : null;
   const packageLoading = Boolean(activeTradeId && !currentCatalog);
@@ -533,9 +560,9 @@ export default function LandingPage() {
   const [_expandedTocLevel, setExpandedTocLevel] = useState(1);
   const darkMode = false;
   const [curriculumLanguage] = useState('HTML');
-  const selectedRtqfLevel = Number(String(enrollment?.level_name || '').match(/\d+/)?.[0]);
+  const selectedRtqfLevel = Number(String(activeEnrollmentPath?.level_name || enrollment?.level_name || '').match(/\d+/)?.[0]);
   const rtqfLevel = rtqfCurriculum[selectedRtqfLevel] ? selectedRtqfLevel : 3;
-  const curriculumTrade = curriculumTradeKey(enrollment);
+  const curriculumTrade = curriculumTradeKey({ trade_name: activeEnrollmentPath?.trade_name, trade_code: activeEnrollmentPath?.trade_code });
 
   const matchingCurriculumLanguages = rtqfCurriculum[rtqfLevel].languages.filter((language) => curriculumTrade === 'ALL' || language.trades.includes(curriculumTrade));
   const curriculumLanguages = matchingCurriculumLanguages.length ? matchingCurriculumLanguages : rtqfCurriculum[rtqfLevel].languages;
@@ -557,11 +584,9 @@ export default function LandingPage() {
   const nextPage = currentPageIndex < lessonPages.length - 1 ? lessonPages[currentPageIndex + 1] : null;
   const accountName = [profileUser?.first_name, profileUser?.last_name].filter(Boolean).join(' ') || profileUser?.name || profileUser?.username || '';
   const fullName = enrollment?.full_name || 'Sample learner';
-  const occupation = enrollment?.occupation_name || 'Choose occupation';
-  const enrolledLevel = enrollment?.level_name || 'Choose level';
-  const enrolledTrades = enrollment?.trades?.length ? enrollment.trades : (enrollment?.trade_id ? [{ id: enrollment.trade_id, name: enrollment.trade_name, code: enrollment.trade_code }] : []);
-  const enrolledTrade = enrolledTrades.map((trade) => trade.name).filter(Boolean).join(', ') || 'Choose trade';
-  const activeTrade = enrolledTrades.find((trade) => trade.id === activeTradeId) || enrolledTrades[0];
+  const occupation = activeEnrollmentPath?.occupation_name || enrollment?.occupation_name || 'Choose occupation';
+  const enrolledLevel = activeEnrollmentPath?.level_name || enrollment?.level_name || 'Choose level';
+  const enrolledTrade = [...new Set(learningPaths.map(path => path.trade_name).filter(Boolean))].join(', ') || 'Choose trade';
   const displayedProgress = progress ? (progress.total ? Math.floor(100 * progress.completed / progress.total) : 0) : null;
   const profileImage = profileImageUrl(profileUser?.profile_image || profileUser?.profileImage || profileUser?.avatar_url) || logo;
   const selectedLanguageChapters = packageChapters[selectedPackageLanguage] || [];
@@ -596,17 +621,43 @@ export default function LandingPage() {
   }, [hasLearningAccess]);
 
   useEffect(() => {
-    if (!showAccount || !enrollment?.level_id) return;
+    if (!showAccount) return;
     const controller = new AbortController();
-    fetch(`${API_BASE_URL}/api/levels/${enrollment.level_id}/trades`, { signal: controller.signal })
+    fetch(`${API_BASE_URL}/api/occupations`, { signal: controller.signal })
       .then(async response => {
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.message || 'Unable to load your available trades.');
+        if (!response.ok) throw new Error(payload.message || 'Unable to load occupations.');
+        setAccountOccupations(payload.occupations || []);
+      })
+      .catch(error => { if (!controller.signal.aborted) setAccountTradeError(error.message); });
+    return () => controller.abort();
+  }, [showAccount]);
+
+  useEffect(() => {
+    if (!showAccount || !accountOccupationId) return;
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/occupations/${accountOccupationId}/levels`, { signal: controller.signal })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.message || 'Unable to load levels.');
+        setAccountLevels(payload.levels || []);
+      })
+      .catch(error => { if (!controller.signal.aborted) setAccountTradeError(error.message); });
+    return () => controller.abort();
+  }, [showAccount, accountOccupationId]);
+
+  useEffect(() => {
+    if (!showAccount || !accountLevelId) return;
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/api/levels/${accountLevelId}/trades`, { signal: controller.signal })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.message || 'Unable to load trades.');
         setAccountTrades(payload.trades || []);
       })
       .catch(error => { if (!controller.signal.aborted) setAccountTradeError(error.message); });
     return () => controller.abort();
-  }, [showAccount, enrollment?.level_id]);
+  }, [showAccount, accountLevelId]);
 
   const openCatalog = useEffectEvent(loaded => {
     setCatalog(loaded);
@@ -720,41 +771,68 @@ export default function LandingPage() {
   };
 
   const openAccount = () => {
-    setAccountTradeIds(tradeIds);
+    setAccountPaths(learningPaths);
+    setAccountOccupationId('');
+    setAccountLevelId('');
+    setAccountTradeIds([]);
     setAccountTradeError('');
+    setAccountOccupations([]);
+    setAccountLevels([]);
     setAccountTrades([]);
     setShowAccount(true);
     setShowProfileMenu(false);
   };
 
-  const selectTrade = (tradeId) => {
-    setSelectedTradeId(tradeId);
-    localStorage.setItem('gcaSelectedTrade', tradeId);
+  const selectEnrollmentPath = (pathKey) => {
+    const path = learningPaths.find(item => learningPathKey(item) === pathKey);
+    setSelectedEnrollmentPath(pathKey);
+    localStorage.setItem('gcaSelectedLearningPath', pathKey);
+    if (path?.trade_id) localStorage.setItem('gcaSelectedTrade', path.trade_id);
     setShowMobileSidebar(false);
   };
 
-  const saveAccountTrades = async () => {
-    if (accountTradeIds.length === 0) { setAccountTradeError('Select at least one trade.'); return; }
+  const addAccountPaths = () => {
+    if (!accountOccupationId || !accountLevelId || accountTradeIds.length === 0) {
+      setAccountTradeError('Choose an occupation, level, and at least one trade.');
+      return;
+    }
+    const selectedOccupation = accountOccupations.find(item => item.id === accountOccupationId);
+    const selectedLevel = accountLevels.find(item => item.id === accountLevelId);
+    const additions = accountTradeIds.map(tradeId => {
+      const trade = accountTrades.find(item => item.id === tradeId);
+      return {
+        occupation_id: accountOccupationId, occupation_name: selectedOccupation?.name || '', occupation_code: selectedOccupation?.code || '',
+        level_id: accountLevelId, level_name: selectedLevel?.name || '', level_code: selectedLevel?.code || '',
+        trade_id: tradeId, trade_name: trade?.name || '', trade_code: trade?.code || '',
+      };
+    });
+    setAccountPaths(current => [...current, ...additions].filter((path, index, all) => all.findIndex(item => learningPathKey(item) === learningPathKey(path)) === index));
+    setAccountTradeIds([]);
+    setAccountTradeError('');
+  };
+
+  const saveAccountPaths = async () => {
+    if (accountPaths.length === 0) { setAccountTradeError('Add at least one learning path.'); return; }
     setAccountTradeSaving(true);
     setAccountTradeError('');
     try {
-      const response = await fetch(`${API_BASE_URL}/api/enrollments/me/trades`, {
+      const response = await fetch(`${API_BASE_URL}/api/enrollments/me/paths`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('gcaAuthToken') || ''}` },
-        body: JSON.stringify({ trade_ids: accountTradeIds }),
+        body: JSON.stringify({ learning_paths: accountPaths.map(path => ({ occupation_id: path.occupation_id, level_id: path.level_id, trade_id: path.trade_id })) }),
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.detail || payload.message || 'Unable to update your trades.');
-      const primaryTrade = payload.trades?.find(trade => trade.id === payload.trade_id);
+      if (!response.ok) throw new Error(payload.detail || payload.message || 'Unable to update your learning paths.');
       const nextEnrollment = {
         ...savedEnrollment, ...payload,
-        trade_name: primaryTrade?.name || savedEnrollment.trade_name,
-        trade_code: primaryTrade?.code || savedEnrollment.trade_code,
       };
-      const nextUser = { ...profileUser, ...payload, trade_name: nextEnrollment.trade_name, trade_code: nextEnrollment.trade_code };
-      if (!payload.trade_ids.includes(activeTradeId)) {
-        setSelectedTradeId(payload.trade_id);
-        localStorage.setItem('gcaSelectedTrade', payload.trade_id);
+      const nextUser = { ...profileUser, ...payload };
+      const availablePathKeys = payload.learning_paths.map(learningPathKey);
+      if (!availablePathKeys.includes(activeEnrollmentPathKey)) {
+        const nextPathKey = learningPathKey(payload.learning_paths[0]);
+        setSelectedEnrollmentPath(nextPathKey);
+        localStorage.setItem('gcaSelectedLearningPath', nextPathKey);
+        localStorage.setItem('gcaSelectedTrade', payload.learning_paths[0].trade_id);
       }
       localStorage.setItem('gcaEnrollment', JSON.stringify(nextEnrollment));
       localStorage.setItem('gcaUser', JSON.stringify(nextUser));
@@ -797,34 +875,44 @@ export default function LandingPage() {
       )}
       {showAccount && enrollment && (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-[#082f55]/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="My account">
-          <section className="relative w-full max-w-md rounded-2xl bg-white p-7 text-left text-slate-900 shadow-2xl">
+          <section className="relative max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-left text-slate-900 shadow-2xl sm:p-7 lg:max-w-5xl">
             <button type="button" onClick={() => setShowAccount(false)} className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-xl text-slate-600" aria-label="Close account">×</button>
-            <div className="flex items-center gap-4 pr-10">
-              <img src={profileImage} alt={`${fullName} profile`} className="h-24 w-24 shrink-0 rounded-2xl border-4 border-blue-50 object-cover shadow-md" />
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.12em] text-blue-700">Profile image</p>
-                <label className={`mt-2 inline-flex cursor-pointer items-center rounded-lg bg-[#082f55] px-4 py-2.5 text-xs font-black text-white ${profileImageSaving ? 'pointer-events-none opacity-60' : 'hover:bg-[#0b416f]'}`}>
-                  {profileImageSaving ? 'Uploading…' : 'Upload new image'}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={uploadProfileImage} disabled={profileImageSaving} />
-                </label>
+            <div className="lg:grid lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-8">
+              <div className="min-w-0 lg:border-r lg:border-slate-200 lg:pr-8">
+                <div className="flex items-center gap-4 pr-10">
+                  <img src={profileImage} alt={`${fullName} profile`} className="h-24 w-24 shrink-0 rounded-2xl border-4 border-blue-50 object-cover shadow-md" />
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.12em] text-blue-700">Profile image</p>
+                    <label className={`mt-2 inline-flex cursor-pointer items-center rounded-lg bg-[#082f55] px-4 py-2.5 text-xs font-black text-white ${profileImageSaving ? 'pointer-events-none opacity-60' : 'hover:bg-[#0b416f]'}`}>
+                      {profileImageSaving ? 'Uploading…' : 'Upload new image'}
+                      <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={uploadProfileImage} disabled={profileImageSaving} />
+                    </label>
+                  </div>
+                </div>
+                {profileImageError && <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{profileImageError}</p>}
+                <h2 className="mt-4 break-words text-2xl font-black text-[#082f55]">{fullName}</h2>
+                <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                  <div><dt className="text-xs font-bold uppercase text-slate-500">Username</dt><dd className="mt-1 break-words font-bold">{profileUser?.username || enrollment.login_username || enrollment.student_id_number || 'Student account'}</dd></div>
+                  <div><dt className="text-xs font-bold uppercase text-slate-500">Occupation</dt><dd className="mt-1 break-words font-bold">{occupation}</dd></div>
+                  <div><dt className="text-xs font-bold uppercase text-slate-500">Level</dt><dd className="mt-1 break-words font-bold">{enrolledLevel}</dd></div>
+                  <div><dt className="text-xs font-bold uppercase text-slate-500">Trades</dt><dd className="mt-1 break-words font-bold">{enrolledTrade}</dd></div>
+                </dl>
               </div>
-            </div>
-            {profileImageError && <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{profileImageError}</p>}
-            <h2 className="mt-4 text-2xl font-black text-[#082f55]">{fullName}</h2>
-            <dl className="mt-6 grid gap-4 text-sm">
-              <div><dt className="text-xs font-bold uppercase text-slate-500">Username</dt><dd className="mt-1 font-bold">{profileUser?.username || enrollment.login_username || enrollment.student_id_number || 'Student account'}</dd></div>
-              <div><dt className="text-xs font-bold uppercase text-slate-500">Occupation</dt><dd className="mt-1 font-bold">{occupation}</dd></div>
-              <div><dt className="text-xs font-bold uppercase text-slate-500">Level</dt><dd className="mt-1 font-bold">{enrolledLevel}</dd></div>
-              <div><dt className="text-xs font-bold uppercase text-slate-500">Trades</dt><dd className="mt-1 font-bold">{enrolledTrade}</dd></div>
-            </dl>
-            <div className="mt-6 border-t border-slate-200 pt-5">
-              <h3 className="text-sm font-black text-[#082f55]">Manage trades</h3>
-              <p className="mt-1 text-xs text-slate-500">Select every trade you want to learn.</p>
-              <div className="mt-3 grid max-h-44 gap-2 overflow-y-auto pr-1">
-                {accountTrades.map(trade => <label key={trade.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5"><input type="checkbox" checked={accountTradeIds.includes(trade.id)} onChange={() => setAccountTradeIds(current => current.includes(trade.id) ? current.filter(id => id !== trade.id) : [...current, trade.id])} className="h-4 w-4 accent-blue-700" /><span className="font-bold">{trade.name}</span></label>)}
+              <div className="mt-6 min-w-0 border-t border-slate-200 pt-5 lg:mt-0 lg:border-t-0 lg:pt-0">
+              <h3 className="text-lg font-black text-[#082f55]">Manage occupations, levels &amp; trades</h3>
+              <p className="mt-1 text-xs text-slate-500">Add more occupations, levels, and trades to your account.</p>
+              <div className="mt-3 grid max-h-40 gap-2 overflow-y-auto pr-1">
+                {accountPaths.map(path => <div key={learningPathKey(path)} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-xs"><span className="min-w-0 flex-1 font-bold text-[#082f55]">{path.occupation_name} · {path.level_name} · {path.trade_name}</span><button type="button" onClick={() => setAccountPaths(current => current.filter(item => learningPathKey(item) !== learningPathKey(path)))} className="text-lg font-bold text-red-500" aria-label={`Remove ${path.trade_name}`}>×</button></div>)}
+              </div>
+              <div className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3">
+                <select className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm" aria-label="Add occupation" value={accountOccupationId} onChange={event => { setAccountOccupationId(event.target.value); setAccountLevelId(''); setAccountTradeIds([]); setAccountLevels([]); setAccountTrades([]); }}><option value="">Choose occupation</option>{accountOccupations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+                <select className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm" aria-label="Add level" value={accountLevelId} disabled={!accountOccupationId} onChange={event => { setAccountLevelId(event.target.value); setAccountTradeIds([]); setAccountTrades([]); }}><option value="">Choose level</option>{accountLevels.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+                {accountLevelId && <div className="grid max-h-32 gap-1 overflow-y-auto">{accountTrades.map(trade => <label key={trade.id} className="flex cursor-pointer items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm"><input type="checkbox" checked={accountTradeIds.includes(trade.id)} onChange={() => setAccountTradeIds(current => current.includes(trade.id) ? current.filter(id => id !== trade.id) : [...current, trade.id])} className="h-4 w-4 accent-blue-700" /><span className="font-bold">{trade.name}</span></label>)}</div>}
+                <button type="button" onClick={addAccountPaths} disabled={!accountLevelId || accountTradeIds.length === 0} className="rounded-lg border border-blue-300 bg-white px-3 py-2.5 text-xs font-black text-blue-700 disabled:opacity-50">+ Add selected path</button>
               </div>
               {accountTradeError && <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{accountTradeError}</p>}
-              <button type="button" onClick={saveAccountTrades} disabled={accountTradeSaving || accountTrades.length === 0} className="mt-4 rounded-lg bg-[#082f55] px-4 py-2.5 text-xs font-black text-white disabled:opacity-50">{accountTradeSaving ? 'Saving…' : 'Save trades'}</button>
+              <button type="button" onClick={saveAccountPaths} disabled={accountTradeSaving || accountPaths.length === 0} className="mt-4 rounded-lg bg-[#082f55] px-4 py-2.5 text-xs font-black text-white disabled:opacity-50">{accountTradeSaving ? 'Saving…' : 'Save learning paths'}</button>
+              </div>
             </div>
           </section>
         </div>
@@ -869,10 +957,10 @@ export default function LandingPage() {
                 <strong>{enrolledLevel}</strong>
               </div>
               <label className="profile-meta-card trade-card">
-                <span>Trade</span>
-                {enrolledTrades.length > 1 ? <select aria-label="Choose a trade" value={activeTradeId} onChange={(event) => selectTrade(event.target.value)}>
-                  {enrolledTrades.map((trade) => <option key={trade.id} value={trade.id}>{trade.name}</option>)}
-                </select> : <strong>{activeTrade?.name || 'Choose trade'}</strong>}
+                <span>Learning path</span>
+                <select aria-label="Choose a learning path" value={activeEnrollmentPathKey} onChange={(event) => selectEnrollmentPath(event.target.value)}>
+                  {learningPaths.map((path) => <option key={learningPathKey(path)} value={learningPathKey(path)}>{[path.occupation_name, path.level_name, path.trade_name].filter(Boolean).join(' · ')}</option>)}
+                </select>
               </label>
               <div className="profile-card relative flex items-center gap-2">
                 <div className="min-w-0 text-right">
