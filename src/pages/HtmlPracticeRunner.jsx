@@ -93,12 +93,17 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   const allStepsDone = checks.length > 0 && checks.every(check => check.done);
   const nextMissing = checks.find(check => !check.done);
   const hasStarted = source.trim().length > 0;
+  const canAskAI = hasStarted && !assignment.preview && Boolean(nextMissing || runtimeError);
 
   return <main className="min-h-screen bg-slate-950 p-3 text-left text-slate-100 sm:p-5">
     <div className="mx-auto max-w-[1600px]">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-400">Global Coding Academy</p><h1 className="mt-1 text-2xl font-black">HTML practice editor</h1></div>
-        <div className="flex items-center gap-2"><span className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-bold text-slate-300">index.html</span><button type="button" onClick={runHtml} disabled={submitting || !source.trim()} className="rounded-lg bg-[#ffd700] px-5 py-2.5 font-black text-[#082f55] disabled:opacity-50">▶ Run HTML</button></div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-bold text-slate-300">index.html</span>
+          {!assignment.preview && <button type="button" onClick={askAI} disabled={!canAskAI || askingAI || submitting} className="rounded-lg border border-violet-400 bg-violet-600 px-4 py-2.5 font-black text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40">{askingAI ? 'AI checking…' : '✦ AI guide'}</button>}
+          <button type="button" onClick={runHtml} disabled={submitting || !source.trim()} className="rounded-lg bg-[#ffd700] px-5 py-2.5 font-black text-[#082f55] disabled:opacity-50">▶ Run HTML</button>
+        </div>
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(220px,290px)_minmax(0,1fr)]">
@@ -112,11 +117,6 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
           {hasStarted && nextMissing && <section data-html-hint onCopy={event => event.preventDefault()} onCut={event => event.preventDefault()} onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()} className="mt-3 select-none rounded-lg border border-amber-700 bg-amber-950/70 p-3 text-sm text-amber-100" style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
             <p className="text-xs font-black uppercase tracking-wider text-amber-400">Hint for the next red task</p><p className="mt-1 font-bold">{nextMissing.task}</p><code className="mt-2 block whitespace-pre-wrap rounded bg-slate-950 p-2 text-xs text-amber-200">{nextMissing.hint}</code><p className="mt-2 text-xs text-amber-300">This incomplete pattern is for guidance only and cannot be copied into the editor.</p>
           </section>}
-          {hasStarted && !assignment.preview && (nextMissing || runtimeError) && <button type="button" onClick={askAI} disabled={askingAI || submitting} className="mt-3 w-full rounded-lg border border-violet-500 bg-violet-600 px-3 py-2 font-bold text-white hover:bg-violet-500 disabled:cursor-wait disabled:opacity-60">{askingAI ? 'AI is analysing…' : runtimeError && !nextMissing ? '✦ Ask AI about this error' : '✦ Ask AI what is missing'}</button>}
-          {aiAnswer && <section aria-live="polite" className="mt-3 rounded-lg border border-violet-700 bg-violet-950/70 p-3 text-sm text-violet-100">
-            <p className="text-xs font-black uppercase tracking-wider text-violet-300">AI guidance</p><p className="mt-1 font-bold">{aiAnswer.next_task || 'Browser error'}</p><p className="mt-2 whitespace-pre-wrap leading-5">{aiAnswer.answer}</p><p className="mt-2 text-xs text-violet-300">Use this explanation to correct your own code, then run HTML again.</p>
-          </section>}
-          {aiError && <p role="alert" className="mt-3 rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-200">{aiError}</p>}
           <p className="mt-3 text-xs text-slate-400">Completion is saved separately for this exercise and appears as a green checkmark in the lesson.</p>
           <button type="button" disabled={submitting || !source.trim() || !hasRun || !allStepsDone} onClick={submit} className="mt-4 w-full rounded-lg bg-emerald-600 px-4 py-2.5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{submitting ? 'Submitting…' : assignment.preview ? 'Finish preview' : 'Submit & finish'}</button>
           {!hasRun && <p className="mt-2 text-xs text-slate-400">Run the current HTML before submitting.</p>}
@@ -131,6 +131,14 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
           </div>
           <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-700 bg-white text-slate-900">
             <div className="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-4 py-3 text-sm font-bold"><span>Browser preview</span><span className={`h-2.5 w-2.5 rounded-full ${runtimeError ? 'bg-red-500' : hasRun ? 'bg-emerald-500' : 'bg-slate-400'}`} /></div>
+            {aiAnswer && <section aria-live="polite" className="border-b border-violet-200 bg-violet-50 p-4 text-sm">
+              <p className="text-xs font-black uppercase tracking-[0.14em] text-violet-700">AI guide</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-red-600">What is wrong</p><p className="mt-1 font-bold text-red-900">{aiAnswer.issue || aiAnswer.next_task || 'The current code does not meet the requirement.'}</p></div>
+                <div className="rounded-lg border border-cyan-200 bg-cyan-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-cyan-700">How to fix</p><p className="mt-1 font-bold text-cyan-950">{aiAnswer.fix || aiAnswer.answer}</p></div>
+              </div>
+            </section>}
+            {aiError && <p role="alert" className="border-b border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">{aiError}</p>}
             {preview ? <iframe ref={iframe} title="HTML practice result" sandbox="allow-scripts allow-forms allow-modals" srcDoc={preview} className="min-h-0 flex-1 bg-white" /> : <div className="grid min-h-0 flex-1 place-items-center p-8 text-center text-slate-500"><div><p className="text-lg font-bold text-slate-700">Your result appears here</p><p className="mt-2 text-sm">Edit the HTML and choose Run HTML.</p></div></div>}
           </div>
         </section>
