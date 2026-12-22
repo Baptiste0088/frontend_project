@@ -2,18 +2,7 @@ import { practiceSteps } from './practiceSteps';
 import { wordActivities, wordChapterId, wordPracticeNumber } from './wordPractice';
 import { goToLearningLogin } from './learningSession';
 import { checkedWordFile } from './checkedWordFiles';
-
-const htmlPracticeStarter = `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>HTML practice</title>
-  </head>
-  <body>
-    <!-- Build your exercise here. -->
-  </body>
-</html>`;
+import { htmlPracticeStarter } from './htmlPracticeChecks';
 
 export async function learningRequest(path, { assignment, requestOwner, saveInterruptedWork, ...options } = {}) {
   const token = localStorage.getItem('gcaAuthToken');
@@ -62,8 +51,7 @@ export function exercisesOnPage(page, languageName) {
     if (starter) {
       activities.push({ ...block, app: 'code', starter, instructions: block.instructions || 'Run the program and inspect its result.' });
     } else if (block.type === 'practice' && languageName?.trim().toLowerCase() === 'html') {
-      const authoredTemplate = typeof block.answer === 'string' && block.answer.trim() ? block.answer : htmlPracticeStarter;
-      activities.push({ ...block, app: 'html', starter: { language: 'html', code: authoredTemplate } });
+      activities.push({ ...block, app: 'html', starter: { language: 'html', code: htmlPracticeStarter(block.instructions) } });
     } else if (block.type === 'practice' && languageName?.trim().toLowerCase() === 'java') {
       const markup = blocks.slice(0, index).filter(item => item.type === 'rich_text').map(item => item.content).join('');
       const sample = new DOMParser().parseFromString(markup, 'text/html').querySelector('pre code');

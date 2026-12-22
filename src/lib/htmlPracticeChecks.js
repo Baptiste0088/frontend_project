@@ -1,0 +1,237 @@
+const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+
+export function htmlPracticeStarter(instructions = '') {
+  const tasks = instructions.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  return `<!-- HTML practice tasks
+${tasks.map((task, index) => `TODO ${index + 1}: ${task}`).join('\n')}
+-->
+`;
+}
+
+function balancedTags(source) {
+  const clean = source
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  const stack = [];
+  const tags = clean.matchAll(/<\/?([a-z][\w-]*)\b[^>]*>/gi);
+  for (const match of tags) {
+    const tag = match[1].toLowerCase();
+    if (match[0].startsWith('</')) {
+      if (stack.pop() !== tag) return false;
+    } else if (!match[0].endsWith('/>') && !voidTags.has(tag)) stack.push(tag);
+  }
+  return stack.length === 0;
+}
+
+function commentsIn(documentNode) {
+  const comments = [];
+  const walker = documentNode.createTreeWalker(documentNode, 128);
+  while (walker.nextNode()) {
+    const text = walker.currentNode.textContent.trim();
+    if (text && !/^HTML practice tasks|^TODO\s+\d+:/im.test(text)) comments.push(text);
+  }
+  return comments;
+}
+
+function headingHasParagraph(heading) {
+  let node = heading.nextElementSibling;
+  while (node && !/^H[1-6]$/.test(node.tagName)) {
+    if (node.matches('p') || node.querySelector('p')) return true;
+    node = node.nextElementSibling;
+  }
+  return false;
+}
+
+function labelsMatchControls(documentNode) {
+  const controls = [...documentNode.querySelectorAll('input:not([type="hidden"]),select,textarea')];
+  return controls.length > 0 && controls.every(control => control.closest('label') || (control.id && documentNode.querySelector(`label[for="${CSS.escape(control.id)}"]`)));
+}
+
+function matchingFragmentLinks(documentNode, ids = []) {
+  return ids.every(id => documentNode.querySelector(`a[href="#${CSS.escape(id)}"]`) && documentNode.getElementById(id));
+}
+
+function styleSource(documentNode) {
+  const sheets = [...documentNode.querySelectorAll('style')].map(style => style.textContent).join('\n');
+  const inline = [...documentNode.querySelectorAll('[style]')].map(element => element.getAttribute('style')).join('\n');
+  return `${sheets}\n${inline}`;
+}
+
+function propertyValues(css, property) {
+  const pattern = new RegExp(`${property}\\s*:\\s*([^;}]+)`, 'gi');
+  return [...css.matchAll(pattern)].map(match => match[1].trim());
+}
+
+function rgb(value) {
+  const normalized = value.trim().toLowerCase();
+  if (['blue', 'navy', 'darkblue', 'midnightblue'].includes(normalized)) return [0, 0, 128];
+  const hex = normalized.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (hex) {
+    const expanded = hex[1].length === 3 ? [...hex[1]].map(char => char + char).join('') : hex[1];
+    return [0, 2, 4].map(index => Number.parseInt(expanded.slice(index, index + 2), 16));
+  }
+  const functional = normalized.match(/^rgba?\(\s*(\d+)\D+(\d+)\D+(\d+)/);
+  return functional ? functional.slice(1).map(Number) : null;
+}
+
+function isDarkBlue(value) {
+  const color = rgb(value);
+  return color && color[2] > color[0] * 1.3 && color[2] > color[1] * 1.15 && color.reduce((sum, part) => sum + part, 0) / 3 < 170;
+}
+
+function isLight(value) {
+  if (/\b(?:white|ivory|beige|light\w*)\b/i.test(value)) return true;
+  const color = rgb(value);
+  return color && color.reduce((sum, part) => sum + part, 0) / 3 > 190;
+}
+
+function hasCompleteDocument(source) {
+  return /^\s*<!doctype\s+html\b/i.test(source) && /<html\b/i.test(source) && /<head\b/i.test(source) && /<body\b/i.test(source) && balancedTags(source);
+}
+
+function selectedExistingElements(documentNode, script) {
+  const selectors = [...script.matchAll(/(?:querySelector|getElementById)\(\s*['"]([^'"]+)['"]\s*\)/g)]
+    .map(match => match[1]);
+  return selectors.map(selector => {
+    try { return selector.startsWith('#') || selector.includes('.') || selector.includes('[') ? documentNode.querySelector(selector) : documentNode.getElementById(selector) || documentNode.querySelector(selector); }
+    catch { return null; }
+  }).filter(Boolean);
+}
+
+function checkTask(task, info) {
+  const text = task.trim().toLowerCase();
+  const { documentNode: doc, source, css, script, comments } = info;
+  const count = selector => doc.querySelectorAll(selector).length;
+  const exists = selector => Boolean(doc.querySelector(selector));
+  const links = [...doc.querySelectorAll('a[href]')];
+  const buttons = [...doc.querySelectorAll('button')];
+
+  if (text.includes('complete html document')) return hasCompleteDocument(source);
+  if (text.includes('page language to english') || text.includes('lang="en"')) return /^en(?:-|$)/i.test(doc.documentElement.getAttribute('lang') || '');
+  if (text.includes('add a page title') || text.includes('concise page title')) return Boolean(doc.title.trim()) && doc.title.trim().length <= 70;
+  if (text.includes('one heading and one paragraph')) return exists('h1,h2,h3,h4,h5,h6') && exists('p');
+  if (text.includes('head and body sections')) return /<head\b/i.test(source) && /<body\b/i.test(source);
+  if (text.includes('charset and viewport')) return exists('meta[charset]') && exists('meta[name="viewport"][content]');
+  if (text.includes('main element inside body')) return exists('body main');
+  if (text.includes('indent nested elements')) return source.split(/\r?\n/).filter(line => /^\s{2,}<[^!]/.test(line)).length >= 2;
+  if (text.includes('article element')) return exists('article');
+  if (text.includes('h2 inside it')) return exists('article h2');
+  if (text.includes('paragraph with a strong phrase')) return [...doc.querySelectorAll('article p strong')].some(node => node.textContent.trim());
+  if (text.includes('every closing tag')) return /<[^!][^>]*>/.test(source) && balancedTags(source);
+  if (text.includes('title attribute to a paragraph')) return exists('p[title]:not([title=""])');
+  if (text.includes('link to courses.html')) return links.some(link => /(?:^|\/)courses\.html(?:$|[?#])/i.test(link.getAttribute('href')));
+  if (text.includes('descriptive link text')) return links.some(link => link.textContent.trim().length > 3 && !/^(click here|link|more)$/i.test(link.textContent.trim()));
+  if (text.includes('one h1 page title')) return count('h1') === 1 && Boolean(doc.querySelector('h1').textContent.trim());
+  if (text.includes('two h2 sections')) return count('h2') >= 2;
+  if (text.includes('paragraph under each section')) return count('h2') > 0 && [...doc.querySelectorAll('h2')].every(headingHasParagraph);
+  if (text.includes('do not skip heading levels')) {
+    const levels = [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6')].map(node => Number(node.tagName[1]));
+    return levels.length > 0 && levels[0] === 1 && levels.every((level, index) => index === 0 || level <= levels[index - 1] + 1);
+  }
+  if (text.includes('important notice with strong')) return [...doc.querySelectorAll('strong')].some(node => node.textContent.trim());
+  if (text.includes('keyboard shortcut using kbd')) return exists('kbd');
+  if (text.includes('filename using code')) return exists('code');
+  if (text.includes('deadline using mark')) return exists('mark');
+  if (text.includes('description meta')) return exists('meta[name="description"][content]:not([content=""])');
+  if (text.includes('developer comment')) return comments.length > 0;
+  if (text.includes('private data out of comments')) return comments.length > 0 && comments.every(comment => !/(password|secret|token|api\s*key|private\s*key)/i.test(comment));
+  if (text.includes('heading dark blue')) return propertyValues(css, 'color').some(isDarkBlue) && exists('h1[style],h2[style],h3[style],style');
+  if (text.includes('notice a light background')) return propertyValues(css, '(?:background|background-color)').some(isLight);
+  if (text.includes('padding to the notice')) return propertyValues(css, 'padding(?:-[a-z]+)?').some(value => !/^0(?:\D|$)/.test(value));
+  if (text.includes('text stays readable')) return propertyValues(css, 'color').length > 0 && propertyValues(css, '(?:background|background-color)').length > 0;
+  if (text.includes('reusable notice class')) return /\.notice\b[^{}]*\{/i.test(css) && exists('.notice');
+  if (text.includes('two paragraphs')) return count('p.notice') >= 2;
+  if (text.includes('border and padding')) return /border(?:-[a-z]+)?\s*:/i.test(css) && /padding(?:-[a-z]+)?\s*:/i.test(css);
+  if (text.includes('external styles.css')) return [...doc.querySelectorAll('link[rel~="stylesheet"][href]')].some(link => /(?:^|\/)styles\.css(?:$|[?#])/i.test(link.getAttribute('href')));
+  if (text.includes('nav element')) return exists('nav');
+  if (text.includes('home and courses links')) return ['home', 'courses'].every(label => links.some(link => link.textContent.toLowerCase().includes(label)));
+  if (text.includes('fragment link to contact')) return links.some(link => /^#.+/.test(link.getAttribute('href')) && /contact/i.test(link.getAttribute('href') + link.textContent));
+  if (text.includes('target section a matching id')) return links.some(link => { const href = link.getAttribute('href'); return href?.startsWith('#') && doc.getElementById(href.slice(1)); });
+  if (text.includes('relative images folder path')) return [...doc.images].some(image => /^images\//i.test(image.getAttribute('src') || ''));
+  if (text.includes('image width and height')) return [...doc.images].some(image => Number(image.getAttribute('width')) > 0 && Number(image.getAttribute('height')) > 0);
+  if (text.includes('meaningful alt text') || text.includes('useful alt text')) return [...doc.images].some(image => (image.getAttribute('alt') || '').trim().length > 3);
+  if (text.includes('figure caption')) return exists('figure figcaption');
+  if (text.includes('two-column timetable')) return exists('table') && [...doc.querySelectorAll('table tr')].some(row => row.children.length >= 2);
+  if (text.includes('caption')) return exists('table caption') || exists('video track[kind="captions"]');
+  if (text.includes('column header cells with scope')) return count('th[scope="col"]') >= 2;
+  if (text.includes('three data rows')) return count('tbody tr') >= 3;
+  if (text.includes('unordered materials list')) return exists('ul') && count('ul > li') >= 2;
+  if (text.includes('ordered three-step process')) return count('ol > li') >= 3;
+  if (text.includes('nest two files')) return [...doc.querySelectorAll('li ul,li ol')].some(list => list.querySelectorAll(':scope > li').length >= 2);
+  if (text.includes('use li for every item')) return [...doc.querySelectorAll('ul,ol')].some(list => list.children.length > 0) && [...doc.querySelectorAll('ul,ol')].every(list => [...list.children].every(child => child.tagName === 'LI'));
+  if (text.includes('two course-card')) return count('div.course-card') >= 2;
+  if (text.includes('heading and paragraph in each')) return count('.course-card') >= 2 && [...doc.querySelectorAll('.course-card')].every(card => card.querySelector('h1,h2,h3,h4,h5,h6') && card.querySelector('p'));
+  if (text.includes('duration in span')) return count('.course-card') > 0 && [...doc.querySelectorAll('.course-card')].every(card => card.querySelector('span'));
+  if (text.includes('reuse the same class')) return count('.course-card') >= 2;
+  if (text.includes('two elements with class panel')) return count('.panel') >= 2;
+  if (text.includes('each a unique id')) { const ids = [...doc.querySelectorAll('[id]')].map(node => node.id); return ids.length >= 2 && new Set(ids).size === ids.length; }
+  if (text.includes('label and input')) return exists('label') && exists('input');
+  if (text.includes('match label for')) return labelsMatchControls(doc);
+  if (text.includes('button with type button')) return exists('button[type="button"]');
+  if (text.includes('details with summary')) return exists('details summary');
+  if (text.includes('dialog with heading')) return exists('dialog h1,dialog h2,dialog h3,dialog h4,dialog h5,dialog h6');
+  if (text.includes('every button a clear label')) return buttons.length > 0 && buttons.every(button => (button.textContent || button.getAttribute('aria-label') || '').trim().length > 2);
+  if (text.includes('map.html page')) return [...doc.querySelectorAll('iframe[src]')].some(frame => /(?:^|\/)map\.html(?:$|[?#])/i.test(frame.getAttribute('src')));
+  if (text.includes('descriptive title')) return exists('iframe[title]:not([title=""])');
+  if (text.includes('lazy loading')) return exists('iframe[loading="lazy"],img[loading="lazy"]');
+  if (text.includes('sandbox attribute')) return exists('iframe[sandbox]');
+  if (text.includes('header nav main and footer')) return ['header', 'nav', 'main', 'footer'].every(exists);
+  if (text.includes('article inside main')) return exists('main article');
+  if (text.includes('clear region headings')) return exists('header h1,header h2') && exists('main h1,main h2,main h3,article h1,article h2,article h3');
+  if (text.includes('label the navigation') || text.includes('label primary navigation')) return exists('nav[aria-label]:not([aria-label=""]),nav[aria-labelledby]');
+  if (text.includes('viewport metadata')) return exists('meta[name="viewport"][content*="width=device-width"]');
+  if (text.includes('flexible centered container')) return /(max-width|width)\s*:\s*(?:min\(|min\b|\d+%)/i.test(css) && /margin(?:-inline)?\s*:\s*(?:[^;]*\s)?auto/i.test(css);
+  if (text.includes('images scale within')) return /max-width\s*:\s*100%/i.test(css) && /height\s*:\s*auto/i.test(css);
+  if (text.includes('test at phone width')) return exists('meta[name="viewport"][content*="width=device-width"]') && (/max-width\s*:\s*100%/i.test(css) || /@media/i.test(css));
+  if (text.includes('character set to utf-8')) return [...doc.querySelectorAll('meta[charset]')].some(meta => meta.getAttribute('charset').toLowerCase() === 'utf-8');
+  if (text.includes('h2 tag as text')) return /&lt;h2&gt;[\s\S]*&lt;\/h2&gt;/i.test(source);
+  if (text.includes('number and unit together')) return /\d[^<\n]*&nbsp;[^<\n]*(?:[a-z]{2,}|rwf)/i.test(source);
+  if (text.includes('copyright symbol')) return /&copy;|©/i.test(source);
+  if (text.includes('registration form')) return exists('form');
+  if (text.includes('labeled name and email')) return exists('input[type="email"]') && labelsMatchControls(doc) && [...doc.querySelectorAll('input')].some(input => /name/i.test(input.name + input.id));
+  if (text.includes('method post')) return exists('form[method="post"]');
+  if (text.includes('submit button')) return exists('button[type="submit"],input[type="submit"]');
+  if (text.includes('number date and password inputs')) return ['number', 'date', 'password'].every(type => exists(`input[type="${type}"]`));
+  if (text.includes('sensible age range')) return [...doc.querySelectorAll('input[type="number"][min][max]')].some(input => Number(input.min) < Number(input.max));
+  if (text.includes('eight password characters')) return [...doc.querySelectorAll('input[type="password"][minlength]')].some(input => Number(input.minLength) >= 8);
+  if (text.includes('visible instructions')) return labelsMatchControls(doc);
+  if (text.includes('video controls')) return exists('video[controls]');
+  if (text.includes('captions track')) return exists('video track[kind="captions"][src]');
+  if (text.includes('simple svg badge')) return exists('svg rect,svg circle,svg path') && exists('svg text');
+  if (text.includes('svg an accessible name')) return [...doc.querySelectorAll('svg')].some(svg => svg.getAttribute('aria-label') || (svg.getAttribute('aria-labelledby') && doc.getElementById(svg.getAttribute('aria-labelledby'))) || svg.querySelector('title'));
+  if (text.includes('sized canvas')) return exists('canvas[width][height]') && [...doc.querySelectorAll('canvas')].some(canvas => Number(canvas.getAttribute('width')) > 0 && Number(canvas.getAttribute('height')) > 0);
+  if (text.includes('fallback text inside')) return [...doc.querySelectorAll('canvas')].some(canvas => canvas.textContent.trim());
+  if (text.includes('select it with javascript')) return selectedExistingElements(doc, script).some(node => node.matches('canvas'));
+  if (text.includes('colored rectangle')) return /fillStyle\s*=/.test(script) && /fillRect\s*\(/.test(script);
+  if (text.includes('skip link')) return links.some(link => /^#/.test(link.getAttribute('href')) && /skip/i.test(link.textContent));
+  if (text.includes('real button')) return exists('button');
+  if (text.includes('tab and enter')) return exists('a[href],button,input,select,textarea') && buttons.every(button => !button.hasAttribute('disabled'));
+  if (text.includes('message and button')) return exists('#message') && exists('button');
+  if (text.includes('select both elements')) return selectedExistingElements(doc, script).length >= 2;
+  if (text.includes('click listener')) return /addEventListener\s*\(\s*['"]click['"]/.test(script);
+  if (text.includes('message text')) return /(?:message|#[\w-]*message)[\s\S]*\.textContent\s*=/.test(script);
+  if (text.includes('theme select')) return exists('select#theme,select[name*="theme" i]');
+  if (text.includes('read a saved value')) return /localStorage\.getItem\s*\(/.test(script);
+  if (text.includes('save changes to local storage')) return /localStorage\.setItem\s*\(/.test(script) && /addEventListener\s*\(\s*['"]change['"]/.test(script);
+  if (text.includes('do not store sensitive')) return /localStorage\.(?:getItem|setItem)\s*\(/.test(script) && !/localStorage\.(?:getItem|setItem)\s*\(\s*['"][^'"]*(?:password|secret|token|key)/i.test(script);
+  if (text.includes('about projects and contact sections')) return ['about', 'projects', 'contact'].every(id => exists(`section#${id}`));
+  if (text.includes('link navigation to each section')) return matchingFragmentLinks(doc, ['about', 'projects', 'contact']);
+  if (text.includes('labeled contact form')) return exists('section#contact form,form#contact,.contact form') && labelsMatchControls(doc);
+  if (text.includes('keyboard use and phone width')) return exists('meta[name="viewport"][content*="width=device-width"]') && exists('a[href],button,input,select,textarea');
+  return null;
+}
+
+export function evaluateHtmlPractice(source, steps) {
+  const documentNode = new DOMParser().parseFromString(source, 'text/html');
+  const info = {
+    documentNode,
+    source,
+    css: styleSource(documentNode),
+    script: [...documentNode.querySelectorAll('script')].map(script => script.textContent).join('\n'),
+    comments: commentsIn(documentNode),
+  };
+  return steps.map(task => {
+    const result = checkTask(task, info);
+    return { task, done: result === true, supported: result !== null };
+  });
+}

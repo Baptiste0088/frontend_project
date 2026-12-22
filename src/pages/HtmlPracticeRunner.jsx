@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { finishPractice, instructionList } from '../lib/learning';
+import { evaluateHtmlPractice } from '../lib/htmlPracticeChecks';
 import './office-practice.css';
 
 function previewDocument(source) {
@@ -22,15 +23,16 @@ function restoredSource(saved, starter) {
 
 export default function HtmlPracticeRunner({ assignment, saved }) {
   const iframe = useRef(null);
-  const steps = instructionList(assignment.block);
+  const instructions = assignment.block.instructions;
+  const steps = useMemo(() => instructionList({ instructions }), [instructions]);
   const [source, setSource] = useState(() => restoredSource(saved, assignment.block.starter?.code || ''));
   const [preview, setPreview] = useState('');
-  const [confirmed, setConfirmed] = useState(saved?.steps || []);
   const [hasRun, setHasRun] = useState(Boolean(saved && !saved.draft));
   const [runtimeError, setRuntimeError] = useState('');
   const [message, setMessage] = useState(saved && !saved.draft ? 'This practice is completed for your account. Run it again after making changes.' : 'This editor contains the template for the practice you opened. Edit it, then run it to refresh the preview.');
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const checks = useMemo(() => evaluateHtmlPractice(source, steps), [source, steps]);
 
   useEffect(() => {
     function receive(event) {
@@ -54,7 +56,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
     setSaveError('');
     try {
       await finishPractice(assignment, new Blob([source], { type: 'text/html' }), {
-        steps: [...confirmed].sort((a, b) => a - b),
+        steps: checks.map((check, index) => check.done ? index : null).filter(index => index !== null),
         language: 'html',
         ran: true,
       });
@@ -65,7 +67,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
     }
   }
 
-  const allStepsDone = confirmed.length === steps.length;
+  const allStepsDone = checks.length > 0 && checks.every(check => check.done);
 
   return <main className="min-h-screen bg-slate-950 p-3 text-left text-slate-100 sm:p-5">
     <div className="mx-auto max-w-[1600px]">
@@ -77,16 +79,15 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
       <div className="grid gap-4 lg:grid-cols-[minmax(220px,290px)_minmax(0,1fr)]">
         <aside className="rounded-xl border border-slate-700 bg-slate-900 p-4" aria-label="Practice tasks">
           <h2 className="font-bold">Practice tasks</h2><p className="my-2 text-sm text-slate-300">{assignment.label}</p>
-          <ol className="space-y-2">{steps.map((step, index) => <li key={index}><label className={`flex gap-2 text-sm leading-5 ${confirmed.includes(index) ? 'text-green-300' : 'text-slate-200'}`}>
-            <input type="checkbox" disabled={submitting} checked={confirmed.includes(index)} onChange={(event) => setConfirmed(old => event.target.checked ? [...old, index] : old.filter(item => item !== index))} />
-            <span>{confirmed.includes(index) && '✓ '}{step}</span>
-          </label></li>)}</ol>
+          <ol className="space-y-2">{checks.map((check, index) => <li key={index} className={`flex gap-2 rounded-lg border p-2 text-sm leading-5 ${check.done ? 'border-emerald-800 bg-emerald-950/70 text-green-300' : 'border-red-900 bg-red-950/50 text-red-200'}`}>
+            <span className="font-black" aria-hidden="true">{check.done ? '✓' : '✕'}</span><span>{check.task}</span><span className="sr-only">{check.done ? 'Completed automatically' : 'Not completed'}</span>
+          </li>)}</ol>
           <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${hasRun ? 'border-emerald-700 bg-emerald-950 text-emerald-200' : 'border-slate-700 bg-slate-950 text-slate-300'}`}>{message}</p>
           {runtimeError && <p role="alert" className="mt-3 rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-200">{runtimeError}</p>}
           <p className="mt-3 text-xs text-slate-400">Completion is saved separately for this exercise and appears as a green checkmark in the lesson.</p>
           <button type="button" disabled={submitting || !source.trim() || !hasRun || !allStepsDone} onClick={submit} className="mt-4 w-full rounded-lg bg-emerald-600 px-4 py-2.5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{submitting ? 'Submitting…' : assignment.preview ? 'Finish preview' : 'Submit & finish'}</button>
           {!hasRun && <p className="mt-2 text-xs text-slate-400">Run the current HTML before submitting.</p>}
-          {!allStepsDone && <p className="mt-1 text-xs text-slate-400">Complete every practice task before submitting.</p>}
+          {!allStepsDone && <p className="mt-1 text-xs text-slate-400">Red tasks update automatically as you complete the related HTML.</p>}
           {saveError && <p role="alert" className="mt-3 text-sm text-red-300">{saveError}</p>}
         </aside>
 
