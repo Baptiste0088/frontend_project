@@ -29,7 +29,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   const [preview, setPreview] = useState('');
   const [hasRun, setHasRun] = useState(Boolean(saved && !saved.draft));
   const [runtimeError, setRuntimeError] = useState('');
-  const [message, setMessage] = useState(saved && !saved.draft ? 'This practice is completed for your account. Run it again after making changes.' : 'This editor contains the template for the practice you opened. Edit it, then run it to refresh the preview.');
+  const [message, setMessage] = useState(saved && !saved.draft ? 'This practice is completed for your account. Run it again after making changes.' : 'Start with the empty editor. A short hint will appear after you begin typing.');
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
   const checks = useMemo(() => evaluateHtmlPractice(source, steps), [source, steps]);
@@ -51,6 +51,11 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
     setMessage('✓ Preview updated from the current HTML.');
   }
 
+  function rejectInsertedContent(event) {
+    event.preventDefault();
+    setMessage('Pasting and drag/drop are disabled for this exercise. Type the HTML yourself.');
+  }
+
   async function submit() {
     setSubmitting(true);
     setSaveError('');
@@ -68,6 +73,8 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   }
 
   const allStepsDone = checks.length > 0 && checks.every(check => check.done);
+  const nextMissing = checks.find(check => !check.done);
+  const hasStarted = source.trim().length > 0;
 
   return <main className="min-h-screen bg-slate-950 p-3 text-left text-slate-100 sm:p-5">
     <div className="mx-auto max-w-[1600px]">
@@ -84,6 +91,9 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
           </li>)}</ol>
           <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${hasRun ? 'border-emerald-700 bg-emerald-950 text-emerald-200' : 'border-slate-700 bg-slate-950 text-slate-300'}`}>{message}</p>
           {runtimeError && <p role="alert" className="mt-3 rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-200">{runtimeError}</p>}
+          {hasStarted && nextMissing && <section data-html-hint onCopy={event => event.preventDefault()} onCut={event => event.preventDefault()} onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()} className="mt-3 select-none rounded-lg border border-amber-700 bg-amber-950/70 p-3 text-sm text-amber-100" style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
+            <p className="text-xs font-black uppercase tracking-wider text-amber-400">Hint for the next red task</p><p className="mt-1 font-bold">{nextMissing.task}</p><code className="mt-2 block whitespace-pre-wrap rounded bg-slate-950 p-2 text-xs text-amber-200">{nextMissing.hint}</code><p className="mt-2 text-xs text-amber-300">This incomplete pattern is for guidance only and cannot be copied into the editor.</p>
+          </section>}
           <p className="mt-3 text-xs text-slate-400">Completion is saved separately for this exercise and appears as a green checkmark in the lesson.</p>
           <button type="button" disabled={submitting || !source.trim() || !hasRun || !allStepsDone} onClick={submit} className="mt-4 w-full rounded-lg bg-emerald-600 px-4 py-2.5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{submitting ? 'Submitting…' : assignment.preview ? 'Finish preview' : 'Submit & finish'}</button>
           {!hasRun && <p className="mt-2 text-xs text-slate-400">Run the current HTML before submitting.</p>}
@@ -94,7 +104,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
         <section className="grid min-h-[calc(100vh-7rem)] gap-4 xl:grid-cols-2">
           <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-700 px-4 py-3 text-sm font-bold"><span>HTML editor</span><span className="text-xs font-normal text-slate-400">Edit index.html</span></div>
-            <textarea disabled={submitting} value={source} onChange={(event) => { setSource(event.target.value); setHasRun(false); setMessage('Changes are ready. Run HTML to update the preview.'); }} spellCheck="false" className="min-h-0 flex-1 resize-none bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none" aria-label="HTML editor" />
+            <textarea disabled={submitting} value={source} onChange={(event) => { setSource(event.target.value); setHasRun(false); setMessage('Changes are ready. Run HTML to update the preview.'); }} onPaste={rejectInsertedContent} onDrop={rejectInsertedContent} onBeforeInput={(event) => { if (['insertFromPaste', 'insertFromDrop', 'insertFromYank'].includes(event.nativeEvent.inputType)) rejectInsertedContent(event); }} onKeyDown={(event) => { if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') || (event.shiftKey && event.key === 'Insert')) rejectInsertedContent(event); }} spellCheck="false" className="min-h-0 flex-1 resize-none bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none" aria-label="HTML editor" />
           </div>
           <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-700 bg-white text-slate-900">
             <div className="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-4 py-3 text-sm font-bold"><span>Browser preview</span><span className={`h-2.5 w-2.5 rounded-full ${runtimeError ? 'bg-red-500' : hasRun ? 'bg-emerald-500' : 'bg-slate-400'}`} /></div>

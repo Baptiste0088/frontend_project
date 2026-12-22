@@ -1,11 +1,121 @@
 const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 
-export function htmlPracticeStarter(instructions = '') {
-  const tasks = instructions.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  return `<!-- HTML practice tasks
-${tasks.map((task, index) => `TODO ${index + 1}: ${task}`).join('\n')}
--->
-`;
+export function htmlPracticeStarter() {
+  return '';
+}
+
+export function htmlPracticeHint(task = '') {
+  const text = task.trim().toLowerCase();
+  if (text.includes('complete html document')) return '<!doctype html>  <html> … </html>';
+  if (text.includes('language to english') || text.includes('lang="en"')) return '<html lang="…">';
+  if (text.includes('page title')) return '<title>…</title>';
+  if (text.includes('heading') && text.includes('paragraph')) return '<h1>…</h1>  <p>…</p>';
+  if (text.includes('head and body')) return '<head>…</head>  <body>…</body>';
+  if (text.includes('charset and viewport')) return '<meta charset="…">  <meta name="viewport" content="…">';
+  if (text.includes('main element')) return '<body> <main>…</main> </body>';
+  if (text.includes('indent nested')) return '<parent>\n  <child>…</child>\n</parent>';
+  if (text.includes('article element')) return '<article>…</article>';
+  if (text.includes('h2 inside')) return '<article> <h2>…</h2> </article>';
+  if (text.includes('strong phrase')) return '<p>… <strong>…</strong></p>';
+  if (text.includes('closing tag')) return '<element>…</element>';
+  if (text.includes('title attribute')) return '<p title="…">…</p>';
+  if (text.includes('courses.html')) return '<a href="courses.html">…</a>';
+  if (text.includes('descriptive link')) return '<a href="…">Describe the destination</a>';
+  if (text.includes('one h1')) return '<h1>…</h1>';
+  if (text.includes('two h2')) return '<h2>…</h2>  <h2>…</h2>';
+  if (text.includes('paragraph under each')) return '<h2>…</h2>  <p>…</p>';
+  if (text.includes('heading levels')) return 'h1 → h2 → h3';
+  if (text.includes('strong')) return '<strong>…</strong>';
+  if (text.includes('kbd')) return '<kbd>…</kbd>';
+  if (text.includes('filename using code')) return '<code>…</code>';
+  if (text.includes('mark')) return '<mark>…</mark>';
+  if (text.includes('description meta')) return '<meta name="description" content="…">';
+  if (text.includes('developer comment')) return '<!-- Explain this section -->';
+  if (text.includes('private data')) return 'Comments must not contain passwords, tokens, or secret keys.';
+  if (text.includes('dark blue')) return 'style="color: darkblue"';
+  if (text.includes('light background')) return 'style="background: light…"';
+  if (text.includes('padding')) return 'padding: …px;';
+  if (text.includes('readable')) return 'Use different foreground and background colors.';
+  if (text.includes('notice class')) return '.notice { … }  class="notice"';
+  if (text.includes('two paragraphs')) return '<p class="…">…</p> × 2';
+  if (text.includes('border')) return 'border: …;  padding: …;';
+  if (text.includes('styles.css')) return '<link rel="stylesheet" href="styles.css">';
+  if (text.includes('nav element')) return '<nav>…</nav>';
+  if (text.includes('home and courses')) return '<a href="…">Home</a>  <a href="…">Courses</a>';
+  if (text.includes('fragment link')) return '<a href="#…">…</a>';
+  if (text.includes('matching id')) return 'href="#topic"  ↔  id="topic"';
+  if (text.includes('images folder')) return '<img src="images/…">';
+  if (text.includes('image width')) return '<img width="…" height="…">';
+  if (text.includes('alt text')) return '<img alt="Describe the image">';
+  if (text.includes('figure caption')) return '<figure> … <figcaption>…</figcaption></figure>';
+  if (text.includes('two-column')) return '<tr><th>…</th><td>…</td></tr>';
+  if (text.includes('caption')) return '<table><caption>…</caption>…</table>';
+  if (text.includes('scope')) return '<th scope="col">…</th>';
+  if (text.includes('three data rows')) return '<tbody><tr>…</tr> × 3</tbody>';
+  if (text.includes('unordered')) return '<ul><li>…</li></ul>';
+  if (text.includes('ordered')) return '<ol><li>…</li></ol>';
+  if (text.includes('nest two files')) return '<li>… <ul><li>…</li><li>…</li></ul></li>';
+  if (text.includes('use li')) return '<ul> <li>…</li> </ul>';
+  if (text.includes('course-card')) return '<div class="course-card">…</div> × 2';
+  if (text.includes('heading and paragraph in each')) return '<div> <h2>…</h2><p>…</p> </div>';
+  if (text.includes('duration in span')) return '<span>…</span>';
+  if (text.includes('same class')) return 'class="shared-name" on both elements';
+  if (text.includes('class panel')) return '<section class="panel">…</section> × 2';
+  if (text.includes('unique id')) return 'id="first"  id="second"';
+  if (text.includes('label and input')) return '<label>…</label>  <input>';
+  if (text.includes('match label')) return 'for="control-id"  ↔  id="control-id"';
+  if (text.includes('type button')) return '<button type="button">…</button>';
+  if (text.includes('details')) return '<details><summary>…</summary>…</details>';
+  if (text.includes('dialog')) return '<dialog><h2>…</h2></dialog>';
+  if (text.includes('clear label')) return '<button>Action name</button>';
+  if (text.includes('map.html')) return '<iframe src="map.html" …></iframe>';
+  if (text.includes('descriptive title')) return '<iframe title="Describe the embedded page">';
+  if (text.includes('lazy loading')) return 'loading="lazy"';
+  if (text.includes('sandbox')) return '<iframe sandbox="…">';
+  if (text.includes('header nav main and footer')) return '<header>…</header> <nav>…</nav> <main>…</main> <footer>…</footer>';
+  if (text.includes('article inside main')) return '<main><article>…</article></main>';
+  if (text.includes('region headings')) return 'Give each major region a meaningful heading.';
+  if (text.includes('label the navigation') || text.includes('label primary')) return '<nav aria-label="…">';
+  if (text.includes('viewport')) return '<meta name="viewport" content="width=device-width, …">';
+  if (text.includes('centered container')) return 'width: min(…);  margin-inline: auto;';
+  if (text.includes('images scale')) return 'max-width: 100%;  height: auto;';
+  if (text.includes('phone width')) return 'Use viewport metadata and flexible or responsive CSS.';
+  if (text.includes('utf-8')) return '<meta charset="utf-8">';
+  if (text.includes('h2 tag as text')) return '&lt;h2&gt;…&lt;/h2&gt;';
+  if (text.includes('number and unit')) return '25&nbsp;000 …';
+  if (text.includes('copyright')) return '&copy;';
+  if (text.includes('registration form')) return '<form>…</form>';
+  if (text.includes('name and email')) return '<label for="…">…</label>  <input type="email" id="…">';
+  if (text.includes('method post')) return '<form method="post">';
+  if (text.includes('submit button')) return '<button type="submit">…</button>';
+  if (text.includes('number date and password')) return 'type="number"  type="date"  type="password"';
+  if (text.includes('age range')) return 'min="…"  max="…"';
+  if (text.includes('eight password')) return 'minlength="8"';
+  if (text.includes('visible instructions')) return 'Add a visible label for every control.';
+  if (text.includes('video controls')) return '<video controls>…</video>';
+  if (text.includes('captions track')) return '<track kind="captions" src="…">';
+  if (text.includes('svg badge')) return '<svg> <rect …/> <text>…</text> </svg>';
+  if (text.includes('svg an accessible')) return '<svg role="img"> <title>…</title> … </svg>';
+  if (text.includes('sized canvas')) return '<canvas width="…" height="…">';
+  if (text.includes('fallback text')) return '<canvas>Text alternative</canvas>';
+  if (text.includes('select it with javascript')) return 'document.querySelector("#…")';
+  if (text.includes('colored rectangle')) return 'context.fillStyle = "…";  context.fillRect(…);';
+  if (text.includes('skip link')) return '<a href="#main">Skip to …</a>';
+  if (text.includes('real button')) return '<button>…</button>';
+  if (text.includes('tab and enter')) return 'Use native links, buttons, and form controls.';
+  if (text.includes('message and button')) return '<p id="message">…</p>  <button>…</button>';
+  if (text.includes('select both elements')) return 'document.querySelector("#…") for each element';
+  if (text.includes('click listener')) return 'element.addEventListener("click", …)';
+  if (text.includes('message text')) return 'message.textContent = "…"';
+  if (text.includes('theme select')) return '<select id="theme">…</select>';
+  if (text.includes('read a saved value')) return 'localStorage.getItem("…")';
+  if (text.includes('save changes')) return 'localStorage.setItem("…", …) inside a change listener';
+  if (text.includes('sensitive')) return 'Never store passwords, tokens, or secret keys.';
+  if (text.includes('about projects and contact')) return '<section id="about">…</section> …';
+  if (text.includes('link navigation to each')) return 'href="#about"  ↔  id="about"';
+  if (text.includes('labeled contact form')) return '<section id="contact"><form>… labeled controls …</form></section>';
+  if (text.includes('keyboard use and phone')) return 'Use viewport metadata and native keyboard controls.';
+  return 'Review the missing requirement and add its HTML structure or attribute.';
 }
 
 function balancedTags(source) {
@@ -232,6 +342,6 @@ export function evaluateHtmlPractice(source, steps) {
   };
   return steps.map(task => {
     const result = checkTask(task, info);
-    return { task, done: result === true, supported: result !== null };
+    return { task, done: result === true, supported: result !== null, hint: htmlPracticeHint(task) };
   });
 }
