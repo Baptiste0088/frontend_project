@@ -8,7 +8,7 @@ export async function learningRequest(path, { assignment, requestOwner, saveInte
   const token = localStorage.getItem('gcaAuthToken');
   const { API_BASE_URL } = await import('./api');
   const response = await fetch(API_BASE_URL + '/api/learning/' + path, {
-    ...options, headers: { Authorization: 'Bearer ' + (token || '') },
+    ...options, headers: { ...options.headers, Authorization: 'Bearer ' + (token || '') },
   });
   if (response.status === 401 && !options.signal?.aborted) {
     if (saveInterruptedWork) await saveInterruptedWork();
@@ -90,4 +90,15 @@ export async function finishPractice(assignment, work, details, onDraftSaved) {
 
 export function instructionList(block) {
   return practiceSteps(block.instructions || '');
+}
+
+export function requestHtmlPracticeHelp(assignment, code, checks, runtimeError = '') {
+  const query = new URLSearchParams({ language_id: assignment.languageId });
+  return learningRequest('pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +
+    encodeURIComponent(assignment.block.id) + '/ai-help?' + query, {
+      method: 'POST', assignment,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, runtime_error: runtimeError,
+        checks: checks.map(({ task, done }) => ({ task, done })) }),
+    });
 }

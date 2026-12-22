@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { finishPractice, instructionList } from '../lib/learning';
+import { finishPractice, instructionList, requestHtmlPracticeHelp } from '../lib/learning';
 import { evaluateHtmlPractice } from '../lib/htmlPracticeChecks';
 import './office-practice.css';
 
@@ -23,6 +23,7 @@ function restoredSource(saved, starter) {
 
 export default function HtmlPracticeRunner({ assignment, saved }) {
   const iframe = useRef(null);
+  const aiRequest = useRef(0);
   const instructions = assignment.block.instructions;
   const steps = useMemo(() => instructionList({ instructions }), [instructions]);
   const [source, setSource] = useState(() => restoredSource(saved, assignment.block.starter?.code || ''));
@@ -32,6 +33,9 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   const [message, setMessage] = useState(saved && !saved.draft ? 'This practice is completed for your account. Run it again after making changes.' : 'Start with the empty editor. A short hint will appear after you begin typing.');
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [askingAI, setAskingAI] = useState(false);
+  const [aiAnswer, setAiAnswer] = useState(null);
+  const [aiError, setAiError] = useState('');
   const checks = useMemo(() => evaluateHtmlPractice(source, steps), [source, steps]);
 
   useEffect(() => {
@@ -54,6 +58,20 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   function rejectInsertedContent(event) {
     event.preventDefault();
     setMessage('Pasting and drag/drop are disabled for this exercise. Type the HTML yourself.');
+  }
+
+  async function askAI() {
+    const requestId = ++aiRequest.current;
+    setAskingAI(true);
+    setAiError('');
+    try {
+      const answer = await requestHtmlPracticeHelp(assignment, source, checks, runtimeError);
+      if (requestId === aiRequest.current) setAiAnswer(answer);
+    } catch (error) {
+      if (requestId === aiRequest.current) setAiError(error.message || 'AI help is temporarily unavailable.');
+    } finally {
+      if (requestId === aiRequest.current) setAskingAI(false);
+    }
   }
 
   async function submit() {
@@ -94,6 +112,11 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
           {hasStarted && nextMissing && <section data-html-hint onCopy={event => event.preventDefault()} onCut={event => event.preventDefault()} onDragStart={event => event.preventDefault()} onContextMenu={event => event.preventDefault()} className="mt-3 select-none rounded-lg border border-amber-700 bg-amber-950/70 p-3 text-sm text-amber-100" style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
             <p className="text-xs font-black uppercase tracking-wider text-amber-400">Hint for the next red task</p><p className="mt-1 font-bold">{nextMissing.task}</p><code className="mt-2 block whitespace-pre-wrap rounded bg-slate-950 p-2 text-xs text-amber-200">{nextMissing.hint}</code><p className="mt-2 text-xs text-amber-300">This incomplete pattern is for guidance only and cannot be copied into the editor.</p>
           </section>}
+          {hasStarted && !assignment.preview && (nextMissing || runtimeError) && <button type="button" onClick={askAI} disabled={askingAI || submitting} className="mt-3 w-full rounded-lg border border-violet-500 bg-violet-600 px-3 py-2 font-bold text-white hover:bg-violet-500 disabled:cursor-wait disabled:opacity-60">{askingAI ? 'AI is analysing…' : runtimeError && !nextMissing ? '✦ Ask AI about this error' : '✦ Ask AI what is missing'}</button>}
+          {aiAnswer && <section aria-live="polite" className="mt-3 rounded-lg border border-violet-700 bg-violet-950/70 p-3 text-sm text-violet-100">
+            <p className="text-xs font-black uppercase tracking-wider text-violet-300">AI guidance</p><p className="mt-1 font-bold">{aiAnswer.next_task || 'Browser error'}</p><p className="mt-2 whitespace-pre-wrap leading-5">{aiAnswer.answer}</p><p className="mt-2 text-xs text-violet-300">Use this explanation to correct your own code, then run HTML again.</p>
+          </section>}
+          {aiError && <p role="alert" className="mt-3 rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-200">{aiError}</p>}
           <p className="mt-3 text-xs text-slate-400">Completion is saved separately for this exercise and appears as a green checkmark in the lesson.</p>
           <button type="button" disabled={submitting || !source.trim() || !hasRun || !allStepsDone} onClick={submit} className="mt-4 w-full rounded-lg bg-emerald-600 px-4 py-2.5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{submitting ? 'Submitting…' : assignment.preview ? 'Finish preview' : 'Submit & finish'}</button>
           {!hasRun && <p className="mt-2 text-xs text-slate-400">Run the current HTML before submitting.</p>}
@@ -104,7 +127,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
         <section className="grid min-h-[calc(100vh-7rem)] gap-4 xl:grid-cols-2">
           <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-700 px-4 py-3 text-sm font-bold"><span>HTML editor</span><span className="text-xs font-normal text-slate-400">Edit index.html</span></div>
-            <textarea disabled={submitting} value={source} onChange={(event) => { setSource(event.target.value); setHasRun(false); setMessage('Changes are ready. Run HTML to update the preview.'); }} onPaste={rejectInsertedContent} onDrop={rejectInsertedContent} onBeforeInput={(event) => { if (['insertFromPaste', 'insertFromDrop', 'insertFromYank'].includes(event.nativeEvent.inputType)) rejectInsertedContent(event); }} onKeyDown={(event) => { if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') || (event.shiftKey && event.key === 'Insert')) rejectInsertedContent(event); }} spellCheck="false" className="min-h-0 flex-1 resize-none bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none" aria-label="HTML editor" />
+            <textarea disabled={submitting} value={source} onChange={(event) => { aiRequest.current += 1; setAskingAI(false); setAiAnswer(null); setAiError(''); setRuntimeError(''); setSource(event.target.value); setHasRun(false); setMessage('Changes are ready. Run HTML to update the preview.'); }} onPaste={rejectInsertedContent} onDrop={rejectInsertedContent} onBeforeInput={(event) => { if (['insertFromPaste', 'insertFromDrop', 'insertFromYank'].includes(event.nativeEvent.inputType)) rejectInsertedContent(event); }} onKeyDown={(event) => { if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') || (event.shiftKey && event.key === 'Insert')) rejectInsertedContent(event); }} spellCheck="false" className="min-h-0 flex-1 resize-none bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none" aria-label="HTML editor" />
           </div>
           <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-700 bg-white text-slate-900">
             <div className="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-4 py-3 text-sm font-bold"><span>Browser preview</span><span className={`h-2.5 w-2.5 rounded-full ${runtimeError ? 'bg-red-500' : hasRun ? 'bg-emerald-500' : 'bg-slate-400'}`} /></div>
