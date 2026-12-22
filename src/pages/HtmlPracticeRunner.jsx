@@ -28,7 +28,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   const [confirmed, setConfirmed] = useState(saved?.steps || []);
   const [hasRun, setHasRun] = useState(Boolean(saved && !saved.draft));
   const [runtimeError, setRuntimeError] = useState('');
-  const [message, setMessage] = useState(saved && !saved.draft ? 'This saved practice was completed. Run it again after making changes.' : 'Edit the HTML, then run it to refresh the preview.');
+  const [message, setMessage] = useState(saved && !saved.draft ? 'This practice is completed for your account. Run it again after making changes.' : 'This editor contains the template for the practice you opened. Edit it, then run it to refresh the preview.');
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
 
@@ -83,7 +83,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
           </label></li>)}</ol>
           <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${hasRun ? 'border-emerald-700 bg-emerald-950 text-emerald-200' : 'border-slate-700 bg-slate-950 text-slate-300'}`}>{message}</p>
           {runtimeError && <p role="alert" className="mt-3 rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-200">{runtimeError}</p>}
-          {assignment.block.answer && <details className="mt-3 text-sm text-slate-300"><summary className="cursor-pointer font-bold text-slate-100">View sample answer</summary><pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-3 text-xs">{assignment.block.answer}</pre></details>}
+          <p className="mt-3 text-xs text-slate-400">Completion is saved separately for this exercise and appears as a green checkmark in the lesson.</p>
           <button type="button" disabled={submitting || !source.trim() || !hasRun || !allStepsDone} onClick={submit} className="mt-4 w-full rounded-lg bg-emerald-600 px-4 py-2.5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{submitting ? 'Submitting…' : assignment.preview ? 'Finish preview' : 'Submit & finish'}</button>
           {!hasRun && <p className="mt-2 text-xs text-slate-400">Run the current HTML before submitting.</p>}
           {!allStepsDone && <p className="mt-1 text-xs text-slate-400">Complete every practice task before submitting.</p>}
