@@ -374,6 +374,65 @@ textarea {
     min-width: 0;
   }
 
+  #practice .desktop-progress-card {
+    display: none !important;
+  }
+
+  #practice .mobile-progress-wrap {
+    min-width: 0;
+  }
+
+  #practice .mobile-progress-control {
+    display: flex;
+    min-height: 34px;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 1px solid #86efac !important;
+    border-radius: 9px;
+    padding: 4px 9px;
+    color: #166534 !important;
+    background: #f0fdf4 !important;
+    font-size: 11px;
+    font-weight: 900;
+  }
+
+  #practice .mobile-progress-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 45;
+    display: grid;
+    width: min(260px, calc(100vw - 24px));
+    gap: 4px;
+    border: 1px solid #bbf7d0;
+    border-radius: 10px;
+    padding: 10px;
+    color: #14532d;
+    background: #fff;
+    box-shadow: 0 12px 28px rgb(15 23 42 / 18%);
+    font-size: 11px;
+  }
+
+  #practice .profile-meta-card.trade-card {
+    min-height: 34px;
+    padding: 3px 8px;
+    border-left-width: 1px !important;
+    border-radius: 9px !important;
+  }
+
+  #practice .trade-card .learning-path-label {
+    display: none !important;
+  }
+
+  #practice .profile-meta-card.trade-card select {
+    height: 26px;
+    padding-right: 16px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+
   #practice .profile-meta-card.hidden {
     display: none !important;
   }
@@ -390,6 +449,11 @@ textarea {
   #practice .profile-card {
     grid-column: 1 / -1;
     justify-content: flex-end;
+  }
+
+  #practice .language-sidebar button[aria-pressed="true"] {
+    color: #fff !important;
+    background: #082f55 !important;
   }
 
   #practice .lesson-content:not(.guest-lesson-content, .published-lesson) {

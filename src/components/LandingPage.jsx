@@ -534,6 +534,8 @@ export default function LandingPage() {
   const [profileImageError, setProfileImageError] = useState('');
   const [weeklyBestLearners, setWeeklyBestLearners] = useState([]);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
+  const [showMobileLanguageSidebar, setShowMobileLanguageSidebar] = useState(false);
+  const [showMobileProgress, setShowMobileProgress] = useState(false);
   const [selectedLearningPath, setSelectedLearningPath] = useState('word');
   const [catalog, setCatalog] = useState(null);
   const learningPaths = enrollmentLearningPaths(enrollment);
@@ -716,6 +718,7 @@ export default function LandingPage() {
     setSelectedPackageLanguage(languageId);
     setExpandedChapter(firstPage?.chapter_id || '');
     setPageSelection({ pageId: firstPage?.id || '' });
+    setShowMobileLanguageSidebar(false);
     updateLessonLocation(isAdmin ? '' : owner, languageId, firstPage?.id);
   };
 
@@ -934,7 +937,10 @@ export default function LandingPage() {
                   <button type="button" onClick={() => setSelectedLearningPath('web')} aria-pressed={selectedLearningCourse.category === 'coding'} className={`group flex shrink-0 items-center gap-2 rounded-lg px-4 py-2 text-xs font-black tracking-wide transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${selectedLearningCourse.category === 'coding' ? 'bg-[#ffd700] text-[#082f55] ring-2 ring-white' : 'bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20'}`}><span className={`grid h-6 w-6 place-items-center rounded-md font-mono text-[10px] ${selectedLearningCourse.category === 'coding' ? 'bg-[#082f55] text-white' : 'bg-white/15'}`}>&lt;/&gt;</span><span className="learning-track-label">Coding</span></button>
               </div>
             </div>}
-            <button type="button" onClick={() => setShowMobileSidebar(true)} className="flex items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 font-black text-[#082f55] lg:hidden" aria-expanded={showMobileSidebar} aria-controls="learning-sidebar"><span aria-hidden="true">☰</span> Lessons</button>
+            <div className="flex items-center justify-end gap-1.5 lg:hidden">
+              {enrollment && <button type="button" onClick={() => { setShowMobileLanguageSidebar(true); setShowMobileSidebar(false); }} className="flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileLanguageSidebar} aria-controls="language-sidebar"><span aria-hidden="true">文</span><span className="max-w-20 truncate">{packageLanguages.find(item => item.id === selectedPackageLanguage)?.name || 'Languages'}</span></button>}
+              <button type="button" onClick={() => { setShowMobileSidebar(true); setShowMobileLanguageSidebar(false); }} className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileSidebar} aria-controls="learning-sidebar"><span aria-hidden="true">☰</span> Lessons</button>
+            </div>
             <div className={`flex-wrap items-stretch gap-2 lg:justify-end ${enrollment ? 'profile-meta col-span-2 flex' : 'hidden lg:flex'}`}>
               {!enrollment && <div className="office-invite flex min-w-0 items-center gap-3 rounded-xl border border-blue-700 bg-[#082f55] px-3 py-2.5 text-white shadow-md sm:px-4">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 text-lg text-[#ffd700]" aria-hidden="true">✦</span>
@@ -942,7 +948,11 @@ export default function LandingPage() {
                 <button type="button" onClick={() => { setSelectedLearningPath('web'); setShowEnrollment(true); }} className="shrink-0 rounded-lg bg-[#ffd700] px-4 py-2 font-black text-[#082f55] shadow-sm hover:bg-[#f5ca00]">Enroll in Coding</button>
               </div>}
               {enrollment && <>
-              {!isAdmin && <div className="profile-meta-card progress-card" aria-live="polite">
+              {!isAdmin && <div className="mobile-progress-wrap relative lg:hidden">
+                <button type="button" onClick={() => setShowMobileProgress(current => !current)} className="mobile-progress-control" aria-expanded={showMobileProgress} aria-label={`Practice progress ${displayedProgress === null ? 'not available' : displayedProgress + '%'}`}><span aria-hidden="true">◔</span><strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong></button>
+                {showMobileProgress && <div className="mobile-progress-popover" role="status"><strong>Practice progress</strong><span>{progress ? `${progress.completed} completed · ${progress.remaining} remaining` : 'Progress is loading…'}</span>{progressState?.error && <small role="alert">{progressState.error}</small>}<span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span></div>}
+              </div>}
+              {!isAdmin && <div className="profile-meta-card progress-card desktop-progress-card" aria-live="polite">
                 <span>Practice progress</span>
                 <strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong>
                 {progress && <span>{progress.completed} completed · {progress.remaining} remaining</span>}
@@ -958,7 +968,7 @@ export default function LandingPage() {
                 <strong>{enrolledLevel}</strong>
               </div>
               <label className="profile-meta-card trade-card">
-                <span>Learning path</span>
+                <span className="learning-path-label">Learning path</span>
                 <select aria-label="Choose a learning path" value={activeEnrollmentPathKey} onChange={(event) => selectEnrollmentPath(event.target.value)}>
                   {learningPaths.map((path) => <option key={learningPathKey(path)} value={learningPathKey(path)}>{[path.occupation_name, path.level_name, path.trade_name].filter(Boolean).join(' · ')}</option>)}
                 </select>
@@ -977,7 +987,7 @@ export default function LandingPage() {
             </div>
           </div>
           {isAdmin && <CurriculumFilters preview={preview} />}
-          {enrollment && <div className="mt-2 min-w-0 border-t border-slate-200 pt-2">
+          {enrollment && <div className="mt-2 hidden min-w-0 border-t border-slate-200 pt-2 lg:block">
             <div role="group" aria-label="Choose a language" className="language-row flex min-w-0 items-center gap-2 overflow-x-auto">
               {packageLoading && <span className="px-2 text-[11px] text-slate-500">Loading…</span>}
               {packageLanguages.map((language) => {
@@ -990,6 +1000,18 @@ export default function LandingPage() {
 
         <section className={`flex flex-1 lg:min-h-0 lg:overflow-hidden ${darkMode ? 'bg-slate-950' : 'bg-white'}`}>
           {showMobileSidebar && <button type="button" className="fixed inset-0 z-40 bg-slate-950/55 lg:hidden" onClick={() => setShowMobileSidebar(false)} aria-label="Close lesson menu" />}
+          {enrollment && showMobileLanguageSidebar && <button type="button" className="fixed inset-0 z-40 bg-slate-950/55 lg:hidden" onClick={() => setShowMobileLanguageSidebar(false)} aria-label="Close language menu" />}
+          {enrollment && <aside id="language-sidebar" className={`language-sidebar fixed inset-y-0 right-0 z-50 flex h-full w-[min(82vw,300px)] flex-col overflow-y-auto border-l bg-white text-left shadow-2xl transition-transform duration-200 lg:hidden ${showMobileLanguageSidebar ? 'translate-x-0' : 'translate-x-full'}`}>
+            <div className="flex items-center justify-between border-b border-slate-200 px-3 py-3"><strong className="text-[#082f55]">Languages</strong><button type="button" onClick={() => setShowMobileLanguageSidebar(false)} className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-lg text-slate-600" aria-label="Close language menu">×</button></div>
+            <nav className="grid gap-1 p-2" aria-label="Choose a language">
+              {packageLoading && <p className="px-3 py-4 text-sm text-slate-500">Loading languages…</p>}
+              {!packageLoading && packageLanguages.length === 0 && <p className="px-3 py-4 text-sm text-slate-500">No languages are available for this learning path.</p>}
+              {packageLanguages.map(language => {
+                const selected = selectedPackageLanguage === language.id;
+                return <button type="button" key={language.id || language.name} onClick={() => selectStudentLanguage(language.id)} aria-pressed={selected} className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-bold ${selected ? 'bg-[#082f55] text-white' : 'bg-slate-100 text-[#082f55] hover:bg-blue-100'}`}><span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md text-xs ${selected ? 'bg-[#ffd700] text-[#082f55]' : 'bg-white text-blue-700'}`} aria-hidden="true">{language.name?.trim().slice(0, 2).toUpperCase()}</span><span className="min-w-0 flex-1 wrap-anywhere">{language.name}</span>{selected && <span aria-hidden="true">✓</span>}</button>;
+              })}
+            </nav>
+          </aside>}
           <aside id="learning-sidebar" className={`practice-sidebar fixed inset-y-0 left-0 z-50 flex h-full shrink-0 flex-col overflow-y-auto border-r text-left shadow-2xl transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 lg:shadow-none ${enrollment ? 'w-[min(92vw,360px)] lg:w-[clamp(288px,32vw,368px)]' : 'w-[min(85vw,300px)] lg:w-[260px]'} ${showMobileSidebar ? 'translate-x-0' : '-translate-x-full'} ${darkMode ? 'border-slate-700 bg-slate-900 text-white' : 'border-slate-300 bg-slate-50 text-slate-900'}`}>
             <div className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-3 lg:hidden"><strong className="text-[#082f55]">Learning menu</strong><button type="button" onClick={() => setShowMobileSidebar(false)} className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-lg text-slate-600" aria-label="Close lesson menu">×</button></div>
 
