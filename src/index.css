@@ -124,14 +124,10 @@ textarea {
 .lesson-code pre { overflow-x: auto; padding: 16px; font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 4; }
 .lesson-paper > iframe { margin: 22px 0; }
 
-@media (prefers-color-scheme: dark) {
-  .lesson-stage { background: #0f1a2a; }
-}
-
 @media (max-width: 760px) {
-  .lesson-stage { padding: 14px 0; }
-  .lesson-paper { min-height: 720px; padding: 38px 28px; box-shadow: 0 2px 12px rgb(15 35 55 / 15%); }
-  .lesson-page-navigation { padding-inline: 12px; }
+  .lesson-stage { width: 100%; padding: 0; background: #fff; }
+  .lesson-paper { width: 100%; max-width: none; min-height: 720px; margin: 0; padding: 28px 16px; box-shadow: none; }
+  .lesson-page-navigation { width: 100%; margin-top: 12px; padding-inline: 8px; }
 }
 
 #practice .lesson-content .lesson-navigation button:not(:disabled) {
@@ -362,10 +358,23 @@ textarea {
 }
 
 @media (max-width: 767px) {
+  #practice,
+  #practice .practice-header,
+  #practice .lesson-content,
+  #practice .published-lesson {
+    width: 100%;
+    max-width: none;
+    margin: 0 !important;
+    background: #fff !important;
+  }
+
   #practice .profile-meta {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
     width: 100%;
+    padding: 0;
   }
 
   #practice .profile-meta-card,
@@ -379,13 +388,14 @@ textarea {
   }
 
   #practice .mobile-progress-wrap {
+    width: max-content;
     min-width: 0;
   }
 
   #practice .mobile-progress-control {
     display: flex;
     min-height: 34px;
-    width: 100%;
+    width: auto;
     align-items: center;
     justify-content: center;
     gap: 5px;
@@ -396,6 +406,27 @@ textarea {
     background: #f0fdf4 !important;
     font-size: 11px;
     font-weight: 900;
+  }
+
+  #practice .mobile-learning-path {
+    display: block;
+    min-width: 0;
+  }
+
+  #practice .mobile-learning-path select {
+    display: block;
+    width: 100%;
+    height: 34px;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #f2cf4a;
+    border-radius: 9px;
+    padding: 0 24px 0 8px;
+    color: #082f55;
+    background: #fffdf0;
+    font-size: 11px;
+    font-weight: 900;
+    text-overflow: ellipsis;
   }
 
   #practice .mobile-progress-popover {
@@ -420,6 +451,10 @@ textarea {
     padding: 3px 8px;
     border-left-width: 1px !important;
     border-radius: 9px !important;
+  }
+
+  #practice .desktop-learning-path-card {
+    display: none !important;
   }
 
   #practice .trade-card .learning-path-label {
@@ -447,8 +482,24 @@ textarea {
   }
 
   #practice .profile-card {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
+    grid-column: auto;
+    min-height: 34px;
+    width: 34px;
+    justify-content: center;
+    padding: 0;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none;
+  }
+
+  #practice .profile-card > div:first-child {
+    display: none;
+  }
+
+  #practice .profile-card img,
+  #practice .profile-card [role="img"] {
+    width: 32px;
+    height: 32px;
   }
 
   #practice .language-sidebar button[aria-pressed="true"] {

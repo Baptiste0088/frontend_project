@@ -35,6 +35,16 @@ const prepareProfileImage = (file) => new Promise((resolve, reject) => {
 
 const profileImageUrl = (value) => value?.startsWith('/') ? `${API_BASE_URL}${value}` : value;
 
+function UserAvatar({ src, alt, className }) {
+  if (src) return <img src={src} alt={alt} className={className} />;
+  return <span className={`${className} grid place-items-center bg-slate-100 text-slate-500`} role="img" aria-label={alt}>
+    <svg width="62%" height="62%" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="8" r="4" fill="currentColor" />
+      <path d="M4.5 20c.6-4.1 3.1-6.2 7.5-6.2s6.9 2.1 7.5 6.2" fill="currentColor" />
+    </svg>
+  </span>;
+}
+
 const levels = [
   { id: 1, name: 'Foundations', brief: 'Personal welcome card: practise headings, paragraphs, colors, and one button.', result: 'A centered card displays your greeting and introduction. Clicking the button shows a success message beneath it.', concepts: ['HTML structure', 'CSS colors', 'Click events'], steps: ['Edit the welcome text in HTML.', 'Change the card colors in CSS.', 'Run the code and click the button.'] },
   { id: 2, name: 'Core Skills', brief: 'Counter app: practise variables, buttons, events, and updating the page.', result: 'The score starts at 0. Add increases it, Subtract decreases it, and Reset always returns the score to 0.', concepts: ['Variables', 'Functions', 'DOM updates'], steps: ['Study the score element and buttons.', 'Change how much each click adds.', 'Run and test Add, Subtract, and Reset.'] },
@@ -591,7 +601,7 @@ export default function LandingPage() {
   const enrolledLevel = activeEnrollmentPath?.level_name || enrollment?.level_name || 'Choose level';
   const enrolledTrade = [...new Set(learningPaths.map(path => path.trade_name).filter(Boolean))].join(', ') || 'Choose trade';
   const displayedProgress = progress ? (progress.total ? Math.floor(100 * progress.completed / progress.total) : 0) : null;
-  const profileImage = profileImageUrl(profileUser?.profile_image || profileUser?.profileImage || profileUser?.avatar_url) || logo;
+  const profileImage = profileImageUrl(profileUser?.profile_image || profileUser?.profileImage || profileUser?.avatar_url) || '';
   const selectedLanguageChapters = packageChapters[selectedPackageLanguage] || [];
   const publishedLessonPages = selectedLanguageChapters.flatMap((chapter) => packagePages[chapter.id] || []);
   const activePackagePage = Object.values(packagePages).flat().find((page) => page.id === selectedPackagePage);
@@ -884,7 +894,7 @@ export default function LandingPage() {
             <div className="lg:grid lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-8">
               <div className="min-w-0 lg:border-r lg:border-slate-200 lg:pr-8">
                 <div className="flex items-center gap-4 pr-10">
-                  <img src={profileImage} alt={`${fullName} profile`} className="h-24 w-24 shrink-0 rounded-2xl border-4 border-blue-50 object-cover shadow-md" />
+                  <UserAvatar src={profileImage} alt={`${fullName} profile`} className="h-24 w-24 shrink-0 rounded-2xl border-4 border-blue-50 object-cover shadow-md" />
                   <div>
                     <p className="text-xs font-black uppercase tracking-[0.12em] text-blue-700">Profile image</p>
                     <label className={`mt-2 inline-flex cursor-pointer items-center rounded-lg bg-[#082f55] px-4 py-2.5 text-xs font-black text-white ${profileImageSaving ? 'pointer-events-none opacity-60' : 'hover:bg-[#0b416f]'}`}>
@@ -922,7 +932,7 @@ export default function LandingPage() {
         </div>
       )}
       <main id="practice" className="flex min-h-svh w-full flex-col lg:h-svh">
-        <section className={`practice-header shrink-0 border-b px-3 py-2 text-left ${darkMode ? 'border-slate-700 bg-slate-950 text-white' : 'border-slate-300 bg-white text-slate-900'}`}>
+        <section className={`practice-header shrink-0 border-b px-0 py-2 text-left lg:px-3 ${darkMode ? 'border-slate-700 bg-slate-950 text-white' : 'border-slate-300 bg-white text-slate-900'}`}>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 lg:flex lg:justify-between">
             <div className="brand-block flex min-w-0 items-center gap-3">
               <img src={logo} alt="Global Coding Academy logo" className="brand-logo h-11 w-11 shrink-0 rounded-full object-cover" />
@@ -952,6 +962,11 @@ export default function LandingPage() {
                 <button type="button" onClick={() => setShowMobileProgress(current => !current)} className="mobile-progress-control" aria-expanded={showMobileProgress} aria-label={`Practice progress ${displayedProgress === null ? 'not available' : displayedProgress + '%'}`}><span aria-hidden="true">◔</span><strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong></button>
                 {showMobileProgress && <div className="mobile-progress-popover" role="status"><strong>Practice progress</strong><span>{progress ? `${progress.completed} completed · ${progress.remaining} remaining` : 'Progress is loading…'}</span>{progressState?.error && <small role="alert">{progressState.error}</small>}<span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span></div>}
               </div>}
+              <label className="mobile-learning-path lg:hidden">
+                <select aria-label="Choose level and learning path" value={activeEnrollmentPathKey} onChange={(event) => selectEnrollmentPath(event.target.value)}>
+                  {learningPaths.map(path => <option key={learningPathKey(path)} value={learningPathKey(path)}>{[path.level_name, path.trade_name].filter(Boolean).join(' · ')}</option>)}
+                </select>
+              </label>
               {!isAdmin && <div className="profile-meta-card progress-card desktop-progress-card" aria-live="polite">
                 <span>Practice progress</span>
                 <strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong>
@@ -967,7 +982,7 @@ export default function LandingPage() {
                 <span>Level</span>
                 <strong>{enrolledLevel}</strong>
               </div>
-              <label className="profile-meta-card trade-card">
+              <label className="profile-meta-card trade-card desktop-learning-path-card">
                 <span className="learning-path-label">Learning path</span>
                 <select aria-label="Choose a learning path" value={activeEnrollmentPathKey} onChange={(event) => selectEnrollmentPath(event.target.value)}>
                   {learningPaths.map((path) => <option key={learningPathKey(path)} value={learningPathKey(path)}>{[path.occupation_name, path.level_name, path.trade_name].filter(Boolean).join(' · ')}</option>)}
@@ -977,7 +992,7 @@ export default function LandingPage() {
                 <div className="min-w-0 text-right">
                   <strong className="block max-w-40 truncate" title={fullName}>{fullName}</strong>
                 </div>
-                {enrollment ? <button type="button" onClick={() => setShowProfileMenu((current) => !current)} className="rounded-full" aria-expanded={showProfileMenu} aria-label="Open profile menu"><img src={profileImage} alt={`${fullName} profile`} className="h-8 w-8 rounded-full object-cover" /></button> : <img src={profileImage} alt={`${fullName} profile`} className="h-8 w-8 rounded-full object-cover" />}
+                {enrollment ? <button type="button" onClick={() => setShowProfileMenu((current) => !current)} className="rounded-full" aria-expanded={showProfileMenu} aria-label="Open profile menu"><UserAvatar src={profileImage} alt={`${fullName} profile`} className="h-8 w-8 rounded-full object-cover" /></button> : <UserAvatar src={profileImage} alt={`${fullName} profile`} className="h-8 w-8 rounded-full object-cover" />}
                 {showProfileMenu && enrollment && <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-left shadow-xl">
                   <button type="button" onClick={openAccount} className="block w-full px-4 py-2.5 text-left text-sm font-bold text-[#082f55] hover:bg-slate-100">My account</button>
                   <button type="button" onClick={signOut} className="block w-full border-t border-slate-100 px-4 py-2.5 text-left text-sm font-bold text-red-600 hover:bg-red-50">Sign out</button>
