@@ -60,6 +60,7 @@
 .office-stage { position: relative; flex: 1; min-height: 0; min-width: 0; }
 .office-stage > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 @media (max-width: 760px) {
+  .office-entry { width: 100%; max-width: none; margin: 0; padding: 1rem; }
   .office-question-toggle { display: inline-block; }
   .office-question { display: none; position: absolute; z-index: 2; inset: 0 auto 0 0; width: min(88%, 330px); box-shadow: 4px 0 14px #15394e22; }
   .office-workspace[data-question-open="true"] .office-question { display: block; }
