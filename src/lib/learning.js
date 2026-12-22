@@ -3,6 +3,18 @@ import { wordActivities, wordChapterId, wordPracticeNumber } from './wordPractic
 import { goToLearningLogin } from './learningSession';
 import { checkedWordFile } from './checkedWordFiles';
 
+const htmlPracticeStarter = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HTML practice</title>
+  </head>
+  <body>
+    <!-- Build your exercise here. -->
+  </body>
+</html>`;
+
 export async function learningRequest(path, { assignment, requestOwner, saveInterruptedWork, ...options } = {}) {
   const token = localStorage.getItem('gcaAuthToken');
   const { API_BASE_URL } = await import('./api');
@@ -49,6 +61,8 @@ export function exercisesOnPage(page, languageName) {
     const starter = block.type === 'code' ? block : block.type === 'practice' && blocks[index - 1]?.type === 'code' ? blocks[index - 1] : null;
     if (starter) {
       activities.push({ ...block, app: 'code', starter, instructions: block.instructions || 'Run the program and inspect its result.' });
+    } else if (block.type === 'practice' && languageName?.trim().toLowerCase() === 'html') {
+      activities.push({ ...block, app: 'html', starter: { language: 'html', code: htmlPracticeStarter } });
     } else if (block.type === 'practice' && languageName?.trim().toLowerCase() === 'java') {
       const markup = blocks.slice(0, index).filter(item => item.type === 'rich_text').map(item => item.content).join('');
       const sample = new DOMParser().parseFromString(markup, 'text/html').querySelector('pre code');
@@ -63,7 +77,7 @@ export function practiceLink(block, language, page, preview) {
   const params = new URLSearchParams({ app, language, page, block: block.id });
   if (block.template) params.set('template', block.template);
   if (preview) params.set('preview', preview);
-  return (['code', 'practice'].includes(app) ? '/code-runner/?' : '/compiler/?') + params;
+  return (['code', 'practice', 'html'].includes(app) ? '/code-runner/?' : '/compiler/?') + params;
 }
 
 export async function finishPractice(assignment, work, details, onDraftSaved) {

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import PracticeEntry from '../components/PracticeEntry';
 import { finishPractice, instructionList } from '../lib/learning';
 import { compilers, runProgram } from '../lib/runProgram';
+import HtmlPracticeRunner from './HtmlPracticeRunner';
 import './office-practice.css';
 
 function readRunnerPayload() {
@@ -17,7 +18,9 @@ function readRunnerPayload() {
 
 export default function CodeRunnerPage() {
   const [params] = useSearchParams();
-  if (params.has('block')) return <PracticeEntry key={params.toString()} params={params}>{(assignment, _, saved) => <Runner assignment={assignment} saved={saved} />}</PracticeEntry>;
+  if (params.has('block')) return <PracticeEntry key={params.toString()} params={params}>{(assignment, _, saved) => assignment?.block.app === 'html'
+    ? <HtmlPracticeRunner assignment={assignment} saved={saved} />
+    : <Runner assignment={assignment} saved={saved} />}</PracticeEntry>;
   return <Runner />;
 }
 

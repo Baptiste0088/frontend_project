@@ -202,14 +202,15 @@ function enrollmentLearningPaths(enrollment) {
 const officeBlockNames = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint' };
 
 function PracticeBlock({ block, languageId, pageId, preview, done }) {
-  const name = officeBlockNames[block.type] || (block.starter ? 'Coding' : 'Written');
+  const html = block.app === 'html';
+  const name = html ? 'HTML' : officeBlockNames[block.type] || (block.starter ? 'Coding' : 'Written');
   const steps = practiceSteps(block.instructions);
   return <section className="lesson-activity">
     <h3 className="font-bold text-[#155739]">{name} practice {done && <span>✓ Completed</span>}</h3>
-    {block.starter && <pre className="overflow-auto"><code>{block.starter.code}</code></pre>}
+    {block.starter && !html && <pre className="overflow-auto"><code>{block.starter.code}</code></pre>}
     {steps.length > 0 && <ol className="mt-2 list-decimal space-y-1 pl-6">{steps.map((step, i) => <li key={i}>{step}</li>)}</ol>}
     <a className="mt-3 inline-block rounded bg-[#082f55] px-4 py-2 font-bold text-white" target="_blank" rel="noopener noreferrer"
-      href={practiceLink(block, languageId, pageId, preview)}>{block.starter ? 'Run code' : 'Open ' + name + ' practice'} ↗</a>
+      href={practiceLink(block, languageId, pageId, preview)}>{html ? 'Open HTML editor' : block.starter ? 'Run code' : 'Open ' + name + ' practice'} ↗</a>
   </section>;
 }
 
