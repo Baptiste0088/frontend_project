@@ -25,6 +25,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   const iframe = useRef(null);
   const aiRequest = useRef(0);
   const instructions = assignment.block.instructions;
+  const editorLanguage = assignment.block.editorLanguage || 'HTML';
   const steps = useMemo(() => instructionList({ instructions }), [instructions]);
   const [source, setSource] = useState(() => restoredSource(saved, assignment.block.starter?.code || ''));
   const [preview, setPreview] = useState('');
@@ -80,7 +81,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
     try {
       await finishPractice(assignment, new Blob([source], { type: 'text/html' }), {
         steps: checks.map((check, index) => check.done ? index : null).filter(index => index !== null),
-        language: 'html',
+        language: editorLanguage.toLowerCase(),
         ran: true,
       });
       window.location.assign(assignment.nextUrl || assignment.pageUrl);
@@ -98,11 +99,11 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   return <main className="min-h-screen bg-slate-950 p-3 text-left text-slate-100 sm:p-5">
     <div className="mx-auto max-w-[1600px]">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-400">Global Coding Academy</p><h1 className="mt-1 text-2xl font-black">HTML practice editor</h1></div>
+        <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-400">Global Coding Academy</p><h1 className="mt-1 text-2xl font-black">{editorLanguage} practice editor</h1></div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-bold text-slate-300">index.html</span>
           {!assignment.preview && <button type="button" onClick={askAI} disabled={!canAskAI || askingAI || submitting} className="rounded-lg border border-violet-400 bg-violet-600 px-4 py-2.5 font-black text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40">{askingAI ? 'AI checking…' : '✦ AI guide'}</button>}
-          <button type="button" onClick={runHtml} disabled={submitting || !source.trim()} className="rounded-lg bg-[#ffd700] px-5 py-2.5 font-black text-[#082f55] disabled:opacity-50">▶ Run HTML</button>
+          <button type="button" onClick={runHtml} disabled={submitting || !source.trim()} className="rounded-lg bg-[#ffd700] px-5 py-2.5 font-black text-[#082f55] disabled:opacity-50">▶ Run preview</button>
         </div>
       </header>
 
@@ -134,7 +135,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
             {aiAnswer && <section aria-live="polite" className="border-b border-violet-200 bg-violet-50 p-4 text-sm">
               <p className="text-xs font-black uppercase tracking-[0.14em] text-violet-700">AI guide</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border border-red-200 bg-red-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-red-600">What is wrong</p><p className="mt-1 font-bold text-red-900">{aiAnswer.issue || aiAnswer.next_task || 'The current code does not meet the requirement.'}</p></div>
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-red-600">Error in your code</p><p className="mt-1 font-bold text-red-900">{aiAnswer.issue || aiAnswer.next_task || 'The current code does not meet the requirement.'}</p></div>
                 <div className="rounded-lg border border-cyan-200 bg-cyan-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-cyan-700">How to fix</p><p className="mt-1 font-bold text-cyan-950">{aiAnswer.fix || aiAnswer.answer}</p></div>
               </div>
             </section>}

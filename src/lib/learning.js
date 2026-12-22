@@ -50,8 +50,9 @@ export function exercisesOnPage(page, languageName) {
     const starter = block.type === 'code' ? block : block.type === 'practice' && blocks[index - 1]?.type === 'code' ? blocks[index - 1] : null;
     if (starter) {
       activities.push({ ...block, app: 'code', starter, instructions: block.instructions || 'Run the program and inspect its result.' });
-    } else if (block.type === 'practice' && languageName?.trim().toLowerCase() === 'html') {
-      activities.push({ ...block, app: 'html', starter: { language: 'html', code: htmlPracticeStarter(block.instructions) } });
+    } else if (block.type === 'practice' && ['html', 'css', 'javascript'].includes(languageName?.trim().toLowerCase())) {
+      activities.push({ ...block, app: 'html', editorLanguage: languageName.trim(),
+        starter: { language: 'html', code: htmlPracticeStarter(block.instructions) } });
     } else if (block.type === 'practice' && languageName?.trim().toLowerCase() === 'java') {
       const markup = blocks.slice(0, index).filter(item => item.type === 'rich_text').map(item => item.content).join('');
       const sample = new DOMParser().parseFromString(markup, 'text/html').querySelector('pre code');
