@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PracticeEntry from '../components/PracticeEntry';
 import { finishPractice, instructionList } from '../lib/learning';
+import { evaluateCodePractice } from '../lib/codePracticeChecks';
 import { compilers, runProgram } from '../lib/runProgram';
 import HtmlPracticeRunner from './HtmlPracticeRunner';
 import './office-practice.css';
@@ -32,13 +33,23 @@ function Runner({ assignment, saved }) {
   const [passed, setPassed] = useState(Boolean(saved && !saved.draft));
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const steps = assignment ? instructionList(assignment.block) : [];
+  const steps = useMemo(() => assignment ? instructionList(assignment.block) : [], [assignment]);
   const language = compilers[payload?.language] ? payload.language : 'clang';
   const [code, setCode] = useState(() => saved ? new TextDecoder().decode(saved.bytes) : payload?.code || '');
   const [stdin, setStdin] = useState(saved?.stdin || '');
   const [result, setResult] = useState(saved?.output || 'Run the code to see its result.');
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
+  const checks = useMemo(
+    () => notes ? [] : evaluateCodePractice(code, steps, language, { passed }),
+    [code, language, notes, passed, steps],
+  );
+  const automaticSteps = useMemo(
+    () => checks.flatMap((check, index) => check.done ? [index] : []),
+    [checks],
+  );
+  const completedSteps = notes ? confirmed : automaticSteps;
+  const allStepsDone = completedSteps.length === steps.length;
 
   const runCode = async () => {
     setRunning(true);
@@ -65,7 +76,7 @@ function Runner({ assignment, saved }) {
     setSubmitting(true);
     setSaveError('');
     try {
-      await finishPractice(assignment, new Blob([code]), { steps: [...confirmed].sort((a,b) => a-b), stdin, language: notes ? undefined : language });
+      await finishPractice(assignment, new Blob([code]), { steps: [...completedSteps].sort((a,b) => a-b), stdin, language: notes ? undefined : language });
       window.location.assign(assignment.nextUrl || assignment.pageUrl);
     } catch (error) { setSaveError(error.message); setSubmitting(false); }
   }
@@ -83,13 +94,16 @@ function Runner({ assignment, saved }) {
         <div className={assignment ? 'grid gap-4 md:grid-cols-[minmax(180px,260px)_1fr]' : ''}>
         {assignment && <aside className="rounded-xl border border-slate-700 p-4" aria-label="Practice tasks">
           <h2 className="font-bold">Practice tasks</h2><p className="my-2 text-sm">{assignment.label}</p>
-          <ol>{steps.map((step,i) => <li key={i} className="my-2"><label className={confirmed.includes(i) ? 'text-green-300' : ''}>
+          {!notes && <p className="my-3 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs leading-5 text-slate-300">Tasks update automatically as you edit and run your code.</p>}
+          {notes ? <ol>{steps.map((step,i) => <li key={i} className="my-2"><label className={confirmed.includes(i) ? 'text-green-300' : ''}>
             <input type="checkbox" disabled={submitting} checked={confirmed.includes(i)} onChange={e => { const checked=e.target.checked; setConfirmed(old => checked ? [...old,i] : old.filter(n=>n!==i)); }} /> {step}
-          </label></li>)}</ol>
+          </label></li>)}</ol> : <ol className="space-y-2">{checks.map((check, i) => <li key={i} className={`flex gap-2 rounded-lg border px-3 py-2 text-sm leading-5 ${check.done ? 'border-emerald-700/70 bg-emerald-950/60 text-emerald-200' : 'border-red-800/70 bg-red-950/40 text-red-200'}`}>
+            <span className="mt-0.5 shrink-0 font-black" aria-hidden="true">{check.done ? '✓' : '✕'}</span><span>{check.task}</span>
+          </li>)}</ol>}
           {payload?.output && <><h3>Expected output</h3><pre className="whitespace-pre-wrap">{payload.output}</pre></>}
           {assignment.block.answer && <details><summary>Sample answer</summary><p className="whitespace-pre-wrap">{assignment.block.answer}</p></details>}
-          {!notes && <p role="status">{passed ? '✓ Current code passed' : 'Run the current code successfully before submitting.'}</p>}
-          <button type="button" disabled={submitting || running || !code.trim() || confirmed.length !== steps.length || (!notes && !passed)}
+          {!notes && <p role="status" className={`mt-3 flex gap-2 rounded-lg border px-3 py-2 text-sm font-bold ${passed ? 'border-emerald-700/70 bg-emerald-950/60 text-emerald-200' : 'border-red-800/70 bg-red-950/40 text-red-200'}`}><span aria-hidden="true">{passed ? '✓' : '✕'}</span><span>{passed ? 'Current code ran successfully' : 'Run the current code successfully before submitting.'}</span></p>}
+          <button type="button" disabled={submitting || running || !code.trim() || !allStepsDone || (!notes && !passed)}
             onClick={submit} className="mt-4 rounded bg-emerald-600 px-4 py-2 font-bold text-white disabled:opacity-50">{submitting ? 'Submitting…' : assignment.preview ? 'Finish preview' : 'Submit & finish'}</button>
           {saveError && <p role="alert">{saveError}</p>}
         </aside>}

@@ -35,7 +35,10 @@ export function htmlPracticeHint(task = '') {
   if (text.includes('dark blue')) return 'style="color: darkblue"';
   if (text.includes('light background')) return 'style="background: light…"';
   if (text.includes('padding')) return 'padding: …px;';
-  if (text.includes('readable')) return 'Use different foreground and background colors.';
+  if (text.includes('text color to white')) return 'Use color: #ffffff;';
+  if (text.includes('background color to dark teal')) return 'Use background-color: #155e75;';
+  if (text.includes('both colors in the same css rule')) return 'Place both required color declarations between the same { } braces.';
+  if (text.includes('readable')) return 'Use a light text color on a dark background.';
   if (text.includes('notice class')) return '.notice { … }  class="notice"';
   if (text.includes('two paragraphs')) return '<p class="…">…</p> × 2';
   if (text.includes('border')) return 'border: …;  padding: …;';
@@ -199,6 +202,26 @@ function propertyValues(css, property) {
   return [...css.matchAll(pattern)].map(match => match[1].trim());
 }
 
+function declarationValues(css, property) {
+  const pattern = new RegExp(`(?:^|[;{])\\s*${property}\\s*:\\s*([^;}]+)`, 'gi');
+  return [...css.matchAll(pattern)].map(match => match[1].trim());
+}
+
+function isColor(value, expected) {
+  const actual = rgb(value);
+  return actual?.every((part, index) => part === expected[index]) || false;
+}
+
+function hasRequiredContrastPair(documentNode, css) {
+  const declarationsHavePair = declarations =>
+    declarationValues(`{${declarations}`, 'color').some(value => isColor(value, [255, 255, 255])) &&
+    declarationValues(`{${declarations}`, 'background(?:-color)?').some(value => isColor(value, [21, 94, 117]));
+  const ruleHasPair = [...css.matchAll(/[^{}]+\{([^{}]*)\}/g)].some(match => declarationsHavePair(match[1]));
+  const inlineHasPair = [...documentNode.querySelectorAll('[style]')]
+    .some(element => declarationsHavePair(element.getAttribute('style') || ''));
+  return ruleHasPair || inlineHasPair;
+}
+
 function rgb(value) {
   const normalized = value.trim().toLowerCase();
   if (['blue', 'navy', 'darkblue', 'midnightblue'].includes(normalized)) return [0, 0, 128];
@@ -247,6 +270,9 @@ function checkTask(task, info) {
   if (text.includes('class selector')) return /\.[a-z_-][\w-]*\s*\{/i.test(css);
   if (text.includes('id selector')) return /#[a-z_-][\w-]*\s*\{/i.test(css);
   if (text.includes('descendant selector')) return /[^,{]+\s+[^,{]+\s*\{/i.test(css);
+  if (text.includes('text color to white')) return declarationValues(css, 'color').some(value => isColor(value, [255, 255, 255]));
+  if (text.includes('background color to dark teal')) return declarationValues(css, 'background(?:-color)?').some(value => isColor(value, [21, 94, 117]));
+  if (text.includes('both colors in the same css rule')) return hasRequiredContrastPair(doc, css);
   if (text.includes('background color')) return /background(?:-color)?\s*:/i.test(css);
   if (text.includes('text color')) return /(?:^|[;{])\s*color\s*:/i.test(css);
   if (text.includes('margin and padding')) return /margin(?:-[a-z]+)?\s*:/i.test(css) && /padding(?:-[a-z]+)?\s*:/i.test(css);
@@ -334,7 +360,7 @@ function checkTask(task, info) {
   if (text.includes('heading dark blue')) return propertyValues(css, 'color').some(isDarkBlue) && exists('h1[style],h2[style],h3[style],style');
   if (text.includes('notice a light background')) return propertyValues(css, '(?:background|background-color)').some(isLight);
   if (text.includes('padding to the notice')) return propertyValues(css, 'padding(?:-[a-z]+)?').some(value => !/^0(?:\D|$)/.test(value));
-  if (text.includes('text stays readable')) return propertyValues(css, 'color').length > 0 && propertyValues(css, '(?:background|background-color)').length > 0;
+  if (text.includes('text stays readable') || text.includes('text stay readable')) return propertyValues(css, 'color').length > 0 && propertyValues(css, '(?:background|background-color)').length > 0;
   if (text.includes('reusable notice class')) return /\.notice\b[^{}]*\{/i.test(css) && exists('.notice');
   if (text.includes('two paragraphs')) return count('p.notice') >= 2;
   if (text.includes('border and padding')) return /border(?:-[a-z]+)?\s*:/i.test(css) && /padding(?:-[a-z]+)?\s*:/i.test(css);
