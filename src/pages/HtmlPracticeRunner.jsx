@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { finishPractice, instructionList, requestHtmlPracticeHelp } from '../lib/learning';
+import { finishPractice, instructionList, requestPracticeHelp } from '../lib/learning';
 import { evaluateHtmlPractice } from '../lib/htmlPracticeChecks';
 import './office-practice.css';
 
@@ -66,7 +66,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
     setAskingAI(true);
     setAiError('');
     try {
-      const answer = await requestHtmlPracticeHelp(assignment, source, checks, runtimeError);
+      const answer = await requestPracticeHelp(assignment, source, checks, runtimeError);
       if (requestId === aiRequest.current) setAiAnswer(answer);
     } catch (error) {
       if (requestId === aiRequest.current) setAiError(error.message || 'AI help is temporarily unavailable.');
@@ -98,15 +98,6 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
 
   return <main className="min-h-screen bg-slate-950 p-0 text-left text-slate-100 sm:p-5">
     <div className="mx-auto max-w-[1600px]">
-      <header className="flex flex-wrap items-center justify-between gap-3 p-3 sm:mb-4 sm:p-0">
-        <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-400">Global Coding Academy</p><h1 className="mt-1 text-2xl font-black">{editorLanguage} practice editor</h1></div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <span className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-bold text-slate-300">index.html</span>
-          {!assignment.preview && <button type="button" onClick={askAI} disabled={!canAskAI || askingAI || submitting} className="rounded-lg border border-violet-400 bg-violet-600 px-4 py-2.5 font-black text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40">{askingAI ? 'AI checking…' : '✦ AI guide'}</button>}
-          <button type="button" onClick={runHtml} disabled={submitting || !source.trim()} className="rounded-lg bg-[#ffd700] px-5 py-2.5 font-black text-[#082f55] disabled:opacity-50">▶ Run preview</button>
-        </div>
-      </header>
-
       <div className="grid gap-0 sm:gap-4 lg:grid-cols-[minmax(220px,290px)_minmax(0,1fr)]">
         <aside className="border-x-0 border-y border-slate-700 bg-slate-900 p-3 sm:rounded-xl sm:border sm:p-4" aria-label="Practice tasks">
           <h2 className="font-bold">Practice tasks</h2><p className="my-2 text-sm text-slate-300">{assignment.label}</p>
@@ -131,7 +122,13 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
             <textarea disabled={submitting} value={source} onChange={(event) => { aiRequest.current += 1; setAskingAI(false); setAiAnswer(null); setAiError(''); setRuntimeError(''); setSource(event.target.value); setHasRun(false); setMessage('Changes are ready. Run HTML to update the preview.'); }} onPaste={rejectInsertedContent} onDrop={rejectInsertedContent} onBeforeInput={(event) => { if (['insertFromPaste', 'insertFromDrop', 'insertFromYank'].includes(event.nativeEvent.inputType)) rejectInsertedContent(event); }} onKeyDown={(event) => { if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') || (event.shiftKey && event.key === 'Insert')) rejectInsertedContent(event); }} spellCheck="false" className="min-h-0 flex-1 resize-none bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none" aria-label="HTML editor" />
           </div>
           <div className="flex min-h-[520px] flex-col overflow-hidden border-x-0 border-y border-slate-700 bg-white text-slate-900 sm:rounded-xl sm:border">
-            <div className="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-4 py-3 text-sm font-bold"><span>Browser preview</span><span className={`h-2.5 w-2.5 rounded-full ${runtimeError ? 'bg-red-500' : hasRun ? 'bg-emerald-500' : 'bg-slate-400'}`} /></div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2 text-sm font-bold sm:px-4">
+              <div className="flex items-center gap-2"><span>Browser preview</span><span className={`h-2.5 w-2.5 rounded-full ${runtimeError ? 'bg-red-500' : hasRun ? 'bg-emerald-500' : 'bg-slate-400'}`} /><span className="hidden text-xs font-normal text-slate-500 sm:inline">{editorLanguage} · index.html</span></div>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {!assignment.preview && <button type="button" onClick={askAI} disabled={!canAskAI || askingAI || submitting} className="rounded-md border border-violet-400 bg-violet-600 px-3 py-2 text-xs font-black text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40">{askingAI ? 'AI checking…' : '✦ AI assistance'}</button>}
+                <button type="button" onClick={runHtml} disabled={submitting || !source.trim()} className="rounded-md bg-[#ffd700] px-3 py-2 text-xs font-black text-[#082f55] disabled:opacity-50">▶ Run code</button>
+              </div>
+            </div>
             {aiAnswer && <section aria-live="polite" className="border-b border-violet-200 bg-violet-50 p-4 text-sm">
               <p className="text-xs font-black uppercase tracking-[0.14em] text-violet-700">AI guide</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">

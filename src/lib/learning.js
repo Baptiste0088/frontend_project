@@ -104,7 +104,7 @@ export function runLearningProgram(assignment, source, stdin) {
     });
 }
 
-export function requestHtmlPracticeHelp(assignment, code, checks, runtimeError = '') {
+export function requestPracticeHelp(assignment, code, checks, runtimeError = '') {
   const query = new URLSearchParams({ language_id: assignment.languageId });
   return learningRequest('pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +
     encodeURIComponent(assignment.block.id) + '/ai-help?' + query, {
