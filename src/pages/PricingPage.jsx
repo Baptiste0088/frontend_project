@@ -123,14 +123,8 @@ export default function PricingPage() {
       <a href="/" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold text-[#082f55] no-underline">Back to learning</a>
     </header>
 
-    <section className="bg-gradient-to-br from-[#061f38] via-[#082f55] to-[#0b71b9] px-4 py-14 text-center text-white sm:py-20">
-      <p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-300">Learn without getting stuck</p>
-      <h1 className="mx-auto mt-3 max-w-4xl text-4xl font-black tracking-tight sm:text-6xl">Choose more daily AI assistance</h1>
-      <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-sky-100 sm:text-lg">Get focused error analysis, a short explanation, the smallest fix, and a relevant example for your practice.</p>
-      {account && <div className="mx-auto mt-7 inline-flex flex-wrap justify-center gap-3 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold"><span>Today: {account.used_today}/{account.daily_request_limit} used</span><span className="text-cyan-200">{account.remaining_today} remaining</span></div>}
-    </section>
-
-    <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">
+    <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
+      <div className="mb-8"><p className="text-xs font-black uppercase tracking-[0.16em] text-[#0b71b9]">Monthly plans</p><h1 className="mt-1 text-2xl font-black text-[#082f55] sm:text-3xl">AI assistance pricing</h1></div>
       {message && <p role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 font-bold text-emerald-800">{message}</p>}
       {error && <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 font-bold text-red-700">{error}</p>}
       {loading ? <p className="py-16 text-center font-bold text-slate-500">Loading plans…</p> : <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
@@ -140,8 +134,8 @@ export default function PricingPage() {
           return <article key={plan.id} className={`relative flex min-h-[430px] flex-col rounded-3xl border bg-white p-7 shadow-[0_18px_60px_rgba(8,47,85,0.10)] ${index === 2 ? 'border-2 border-[#0b71b9]' : 'border-slate-200'}`}>
             {index === 2 && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#0b71b9] px-4 py-1 text-xs font-black uppercase tracking-wider text-white">Popular</span>}
             <p className="text-sm font-black uppercase tracking-wider text-[#0b71b9]">{plan.name}</p>
-            <p className="mt-4"><strong className="text-4xl font-black text-[#082f55]">{formatRwf.format(plan.price_rwf)}</strong> <span className="font-bold text-slate-500">RWF/month</span></p>
-            <div className="my-7 rounded-2xl bg-sky-50 p-5 text-center"><strong className="block text-5xl font-black text-[#0b71b9]">{plan.daily_request_limit}</strong><span className="text-sm font-bold text-slate-600">AI requests every day</span></div>
+            <p className="mt-4 flex flex-wrap items-baseline gap-x-1"><strong className="text-3xl font-black text-[#082f55]">{formatRwf.format(plan.price_rwf)}</strong> <span className="text-sm font-bold text-slate-500">RWF/month</span></p>
+            <div className="my-6 rounded-2xl bg-sky-50 p-4 text-center"><strong className="block text-4xl font-black text-[#0b71b9]">{plan.daily_request_limit}</strong><span className="text-sm font-bold text-slate-600">AI requests every day</span></div>
             <ul className="mb-7 flex-1 space-y-3 pl-0 text-sm font-semibold text-slate-600">{['Find the next code error', 'Explain why it is wrong', 'Show the smallest fix', 'Give a short relevant example'].map(item => <li key={item} className="flex gap-2"><span className="font-black text-emerald-600">✓</span><span>{item}</span></li>)}</ul>
             <button type="button" disabled={current || busyPlan === plan.id} onClick={() => choosePlan(plan)} className="w-full rounded-xl bg-[#082f55] px-5 py-3.5 font-black text-white hover:bg-[#0b71b9] disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-500">{current ? 'Current plan' : pending ? 'Complete payment' : busyPlan === plan.id ? 'Opening…' : 'Select plan'}</button>
           </article>;
