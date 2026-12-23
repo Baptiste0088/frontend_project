@@ -5,6 +5,7 @@ export const compilers = {
   python: { name: 'Python', compiler: 'cpython-3.12.16' },
   quickjs: { name: 'JavaScript', compiler: 'nodejs-20.17.0' },
   nodejs: { name: 'Node.js', compiler: 'nodejs-20.17.0' },
+  typescript: { name: 'TypeScript', compiler: 'typescript-5.6.2' },
   php: { name: 'PHP', compiler: 'php-8.3.12' },
   sql: { name: 'SQL (SQLite)', compiler: 'sqlite-3.46.1' },
 };

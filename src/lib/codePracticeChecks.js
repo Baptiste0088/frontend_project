@@ -7,6 +7,7 @@ function outputStatement(source, language) {
     clangpp: /(?:std::)?cout\s*<</,
     quickjs: /(?:console\.log|\.textContent\s*=)/,
     nodejs: /console\.log\s*\(/,
+    typescript: /console\.log\s*\(/,
     sql: /\bSELECT\b/i,
   };
   return patterns[language]?.test(source) || false;
@@ -48,6 +49,35 @@ function checkSql(text, source) {
 }
 
 function checkCode(text, source, language) {
+  if (text.includes('use valid typescript syntax')) return language === 'typescript' && source.trim().length > 0;
+  if (text.includes('declare a typed string')) return /\b(?:const|let)\s+\w+\s*:\s*string\b/.test(source);
+  if (text.includes('add an explicit type annotation')) return /\b(?:const|let)\s+\w+\s*:\s*[A-Za-z_$][\w$]*(?:<[^;=]+>|\[\])?/.test(source);
+  if (text.includes('create a boolean variable')) return /\b(?:const|let)\s+\w+\s*:\s*boolean\b/.test(source);
+  if (text.includes('use an inferred variable')) return /\b(?:const|let)\s+\w+\s*=\s*(?:['"`]|\d|true\b|false\b)/.test(source);
+  if (text.includes('create a typed array')) return /:\s*(?:[A-Za-z_$][\w$<>]*\[\]|Array\s*<[^>]+>)/.test(source);
+  if (text.includes('create a tuple')) return /:\s*\[[^\]]+,[^\]]+\]/.test(source);
+  if (text.includes('create an enum')) return /\benum\s+\w+\s*\{/.test(source);
+  if (text.includes('create a typed object')) return /\b(?:const|let)\s+\w+\s*:\s*(?:\w+(?:<[^>]+>)?|\{[^}]+\})\s*=\s*\{/.test(source);
+  if (text.includes('define a type alias')) return /\btype\s+\w+(?:\s*<[^>]+>)?\s*=/.test(source);
+  if (text.includes('define an interface')) return /\binterface\s+\w+(?:\s*<[^>]+>)?\s*\{/.test(source);
+  if (text.includes('use a union type')) return /:\s*[^;=\n]+\|[^;=\n]+/.test(source);
+  if (text.includes('allow a nullable value')) return /:\s*[^;=\n]+\|\s*(?:null|undefined)\b/.test(source);
+  if (text.includes('narrow the value')) return /\btypeof\s+\w+|\w+\s*!==?\s*null|\binstanceof\b|\bin\s+\w+/.test(source);
+  if (text.includes('add typed parameters')) return /\bfunction\s+\w+\s*\([^)]*\w+\s*:\s*[^,)]+/.test(source);
+  if (text.includes('add a return type')) return /\)\s*:\s*[A-Za-z_$][\w$]*(?:<[^>]+>|\[\])?\s*(?:=>|\{)/.test(source);
+  if (text.includes('call the typed function')) {
+    const functionName = source.match(/\bfunction\s+(\w+)\s*\(/)?.[1];
+    return Boolean(functionName && (source.match(new RegExp(`\\b${functionName}\\s*\\(`, 'g')) || []).length >= 2);
+  }
+  if (text.includes('create an unknown value')) return /:\s*unknown\b/.test(source);
+  if (text.includes('use a type assertion')) return /\bas\s+[A-Za-z_$][\w$]*(?:<[^>]+>|\[\])?|<\w+>\s*\w+/.test(source);
+  if (text.includes('add a typed field')) return /\b(?:public|private|protected|readonly)?\s*\w+\s*:\s*[A-Za-z_$][\w$]*(?:<[^>]+>|\[\])?/.test(source);
+  if (text.includes('create a generic function')) return /\bfunction\s+\w+\s*<\s*[A-Z]\w*\s*>/.test(source);
+  if (text.includes('use a type parameter')) return /<\s*[A-Z]\w*\s*>[\s\S]*:\s*[A-Z]\w*\b/.test(source);
+  if (text.includes('use keyof')) return /\bkeyof\s+(?:\w+|\{)/.test(source);
+  if (text.includes('use a utility type')) return /\b(?:Partial|Required|Readonly|Pick|Omit|Record|Exclude|Extract)\s*</.test(source);
+  if (text.includes('add a type guard')) return /\btypeof\s+\w+|\w+\s+is\s+\w+|\binstanceof\b/.test(source);
+  if (text.includes('return a typed promise')) return /:\s*Promise\s*<[^>]+>/.test(source);
   if (text.includes('use valid javascript syntax')) return ['quickjs', 'nodejs'].includes(language) && source.trim().length > 0;
   if (text.includes('print more than one line')) return (source.match(/console\.log\s*\(/g) || []).length >= 2;
   if (text.includes('declare a const variable')) return /\bconst\s+[A-Za-z_$][\w$]*\s*=/.test(source);

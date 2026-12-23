@@ -50,7 +50,7 @@ export function exercisesOnPage(page, languageName) {
     const starter = block.type === 'code' ? block : block.type === 'practice' && blocks[index - 1]?.type === 'code' ? blocks[index - 1] : null;
     if (starter) {
       activities.push({ ...block, app: 'code', starter, instructions: block.instructions || 'Run the program and inspect its result.' });
-    } else if (block.type === 'practice' && ['html', 'css', 'javascript', 'react', 'react.js'].includes(languageName?.trim().toLowerCase())) {
+    } else if (block.type === 'practice' && ['html', 'css', 'javascript', 'react', 'react.js', 'vue', 'vue.js'].includes(languageName?.trim().toLowerCase())) {
       activities.push({ ...block, app: 'html', editorLanguage: languageName.trim(),
         starter: { language: 'html', code: htmlPracticeStarter(block.instructions) } });
     } else if (block.type === 'practice' && languageName?.trim().toLowerCase() === 'java') {
