@@ -93,6 +93,17 @@ export function instructionList(block) {
   return practiceSteps(block.instructions || '');
 }
 
+export function runLearningProgram(assignment, source, stdin) {
+  const query = new URLSearchParams({ language_id: assignment.languageId });
+  if (assignment.publishedAt) query.set('published_at', assignment.publishedAt);
+  return learningRequest('pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +
+    encodeURIComponent(assignment.block.id) + '/run?' + query, {
+      method: 'POST', assignment,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source, stdin }),
+    });
+}
+
 export function requestHtmlPracticeHelp(assignment, code, checks, runtimeError = '') {
   const query = new URLSearchParams({ language_id: assignment.languageId });
   return learningRequest('pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +

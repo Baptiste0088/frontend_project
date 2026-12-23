@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PracticeEntry from '../components/PracticeEntry';
-import { finishPractice, instructionList } from '../lib/learning';
+import { finishPractice, instructionList, runLearningProgram } from '../lib/learning';
 import { evaluateCodePractice } from '../lib/codePracticeChecks';
 import { compilers, runProgram } from '../lib/runProgram';
 import HtmlPracticeRunner from './HtmlPracticeRunner';
@@ -57,7 +57,13 @@ function Runner({ assignment, saved }) {
     setFailed(false);
     setResult('Running…');
     try {
-      const output = await runProgram(language, code, stdin);
+      let output;
+      try {
+        output = await runProgram(language, code, stdin);
+      } catch (error) {
+        if (!assignment) throw error;
+        output = await runLearningProgram(assignment, code, stdin);
+      }
       const didFail = !output.success;
       const expected = payload.output?.trim();
       const mismatch = !didFail && expected && output.stdout.trim() !== expected;
