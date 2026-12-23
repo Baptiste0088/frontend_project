@@ -138,6 +138,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
                 <div className="rounded-lg border border-red-200 bg-red-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-red-600">Error in your code</p><p className="mt-1 font-bold text-red-900">{aiAnswer.issue || aiAnswer.next_task || 'The current code does not meet the requirement.'}</p></div>
                 <div className="rounded-lg border border-cyan-200 bg-cyan-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-cyan-700">How to fix</p><p className="mt-1 font-bold text-cyan-950">{aiAnswer.fix || aiAnswer.answer}</p></div>
               </div>
+              {aiAnswer.usage && <p className="mt-3 text-xs font-bold text-violet-700">AI requests today: {aiAnswer.usage.used}/{aiAnswer.usage.limit} · {aiAnswer.usage.remaining} remaining</p>}
             </section>}
             {aiError && <p role="alert" className="border-b border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">{aiError}</p>}
             {preview ? <iframe ref={iframe} title="HTML practice result" sandbox="allow-scripts allow-forms allow-modals" srcDoc={preview} className="min-h-0 flex-1 bg-white" /> : <div className="grid min-h-0 flex-1 place-items-center p-8 text-center text-slate-500"><div><p className="text-lg font-bold text-slate-700">Your result appears here</p><p className="mt-2 text-sm">Edit the HTML and choose Run HTML.</p></div></div>}
