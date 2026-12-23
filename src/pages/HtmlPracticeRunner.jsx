@@ -134,6 +134,8 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-red-200 bg-red-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-red-600">Error in your code</p><p className="mt-1 font-bold text-red-900">{aiAnswer.issue || aiAnswer.next_task || 'The current code does not meet the requirement.'}</p></div>
                 <div className="rounded-lg border border-cyan-200 bg-cyan-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-cyan-700">How to fix</p><p className="mt-1 font-bold text-cyan-950">{aiAnswer.fix || aiAnswer.answer}</p></div>
+                {aiAnswer.explanation && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-amber-700">Why this happens</p><p className="mt-1 text-amber-950">{aiAnswer.explanation}</p></div>}
+                {aiAnswer.example && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-emerald-700">Small example</p><code className="mt-1 block whitespace-pre-wrap font-mono font-bold text-emerald-950">{aiAnswer.example}</code></div>}
               </div>
               {aiAnswer.usage && <p className="mt-3 text-xs font-bold text-violet-700">AI requests today: {aiAnswer.usage.used}/{aiAnswer.usage.limit} · {aiAnswer.usage.remaining} remaining</p>}
             </section>}
