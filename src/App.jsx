@@ -5,6 +5,7 @@ import ServicesPage from './pages/ServicesPage';
 import CodeRunnerPage from './pages/CodeRunnerPage';
 import WordPracticePage from './pages/WordPracticePage';
 import OfficeCompilerPage from './pages/OfficeCompilerPage';
+import PricingPage from './pages/PricingPage';
 import './App.css';
 
 function AcademyHome() {
@@ -21,6 +22,7 @@ function App() {
         <Route path="/" element={<AcademyHome />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/pricing" element={<PricingPage />} />
         <Route path="/code-runner" element={<CodeRunnerPage />} />
         <Route path="/code-runner/index.html" element={<CodeRunnerPage />} />
         <Route path="/word-practice" element={<WordPracticePage />} />

@@ -139,7 +139,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
               </div>
               {aiAnswer.usage && <p className="mt-3 text-xs font-bold text-violet-700">AI requests today: {aiAnswer.usage.used}/{aiAnswer.usage.limit} · {aiAnswer.usage.remaining} remaining</p>}
             </section>}
-            {aiError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700"><span>{aiError}</span>{/daily ai help limit reached/i.test(aiError) && <a href="https://dev.globalcodingacademy.com/#plans" className="rounded-md bg-violet-700 px-3 py-2 text-xs font-black text-white no-underline hover:bg-violet-600">Upgrade AI plan</a>}</div>}
+            {aiError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700"><span>{aiError}</span>{/daily ai help limit reached/i.test(aiError) && <a href="/pricing" className="rounded-md bg-violet-700 px-3 py-2 text-xs font-black text-white no-underline hover:bg-violet-600">Upgrade AI plan</a>}</div>}
             {preview ? <iframe ref={iframe} title="HTML practice result" sandbox="allow-scripts allow-forms allow-modals" srcDoc={preview} className="min-h-0 flex-1 bg-white" /> : <div className="grid min-h-0 flex-1 place-items-center p-8 text-center text-slate-500"><div><p className="text-lg font-bold text-slate-700">Your result appears here</p><p className="mt-2 text-sm">Edit the HTML and choose Run HTML.</p></div></div>}
           </div>
         </section>
