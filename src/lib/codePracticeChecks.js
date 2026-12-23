@@ -6,6 +6,7 @@ function outputStatement(source, language) {
     clang: /\bprintf\s*\(/,
     clangpp: /(?:std::)?cout\s*<</,
     quickjs: /(?:console\.log|\.textContent\s*=)/,
+    nodejs: /console\.log\s*\(/,
     sql: /\bSELECT\b/i,
   };
   return patterns[language]?.test(source) || false;
@@ -47,6 +48,27 @@ function checkSql(text, source) {
 }
 
 function checkCode(text, source, language) {
+  if (text.includes('use valid javascript syntax')) return ['quickjs', 'nodejs'].includes(language) && source.trim().length > 0;
+  if (text.includes('print more than one line')) return (source.match(/console\.log\s*\(/g) || []).length >= 2;
+  if (text.includes('declare a const variable')) return /\bconst\s+[A-Za-z_$][\w$]*\s*=/.test(source);
+  if (text.includes('import a node module')) return /\brequire\s*\(\s*['"](?:node:)?[\w/-]+['"]\s*\)|\bimport\s+.+\s+from\s+['"](?:node:)?[\w/-]+['"]/.test(source);
+  if (text.includes('use path.basename')) return /\bpath\.basename\s*\(/.test(source);
+  if (text.includes('create a javascript object')) return /\b(?:const|let)\s+\w+\s*=\s*\{[\s\S]*?:[\s\S]*?\}/.test(source);
+  if (text.includes('create an async function')) return /\basync\s+(?:function\s+\w+|\([^)]*\)\s*=>)/.test(source);
+  if (text.includes('await a promise')) return /\bawait\b[\s\S]*\bPromise\b|\bawait\s+\w+\s*\(/.test(source);
+  if (text.includes('schedule a timer')) return /\bsetTimeout\s*\(/.test(source);
+  if (text.includes('create an eventemitter')) return /\bnew\s+EventEmitter\s*\(/.test(source);
+  if (text.includes('emit and handle an event')) return /\.on\s*\([\s\S]*\.emit\s*\(/.test(source);
+  if (text.includes('import the fs module')) return /\brequire\s*\(\s*['"](?:node:)?fs['"]\s*\)|\bfrom\s+['"](?:node:)?fs['"]/.test(source);
+  if (text.includes('check a file or directory')) return /\b(?:existsSync|statSync|accessSync)\s*\(/.test(source);
+  if (text.includes('import the http module')) return /\brequire\s*\(\s*['"](?:node:)?http['"]\s*\)|\bfrom\s+['"](?:node:)?http['"]/.test(source);
+  if (text.includes('create an http server')) return /\bhttp\.createServer\s*\(/.test(source);
+  if (text.includes('create a buffer')) return /\bBuffer\.(?:from|alloc)\s*\(/.test(source);
+  if (text.includes('convert the buffer to text')) return /\.toString\s*\(/.test(source);
+  if (text.includes('read process arguments')) return /\bprocess\.(?:argv|version|versions|platform)\b/.test(source);
+  if (text.includes('handle an error')) return /\btry\b[\s\S]*\bcatch\b/.test(source);
+  if (text.includes('use array map')) return /\.map\s*\(/.test(source);
+  if (text.includes('convert the result to json')) return /\bJSON\.stringify\s*\(/.test(source);
   if (text.includes('hello, learner')) return /hello[\s,]*learner/i.test(source) && outputStatement(source, language);
   if (text.includes('main class')) return /\bclass\s+Main\b/.test(source);
   if (text.includes('main function')) return /\bmain\s*\([^)]*\)\s*\{/.test(source);

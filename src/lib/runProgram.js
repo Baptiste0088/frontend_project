@@ -4,6 +4,7 @@ export const compilers = {
   clangpp: { name: 'C++', compiler: 'gcc-13.2.0', alternate: 'g132' },
   python: { name: 'Python', compiler: 'cpython-3.12.16' },
   quickjs: { name: 'JavaScript', compiler: 'nodejs-20.17.0' },
+  nodejs: { name: 'Node.js', compiler: 'nodejs-20.17.0' },
   php: { name: 'PHP', compiler: 'php-8.3.12' },
   sql: { name: 'SQL (SQLite)', compiler: 'sqlite-3.46.1' },
 };
