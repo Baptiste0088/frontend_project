@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
@@ -940,6 +941,9 @@ export default function LandingPage() {
                 <p className="brand-name">Global Coding Academy</p>
                 <p className="brand-slogan"><span aria-hidden="true" />Code Today. Build Tomorrow.</p>
               </div>
+              <Link to="/about" className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-black text-[#082f55] transition hover:border-blue-300 hover:bg-blue-100" aria-label="About Global Coding Academy">
+                <span className="lg:hidden" aria-hidden="true">i</span><span className="hidden lg:inline">About</span>
+              </Link>
             </div>
             {!enrollment && <div className="language-center guest-track-center hidden w-full min-w-0 max-w-xl items-center gap-2 rounded-xl border border-blue-800 bg-gradient-to-r from-[#061f3a] via-[#082f55] to-[#0b416f] px-2.5 py-2 shadow-sm shadow-blue-950/20 lg:mx-3 lg:flex lg:flex-1">
               <div className="learning-track-switch flex min-w-0 flex-1 items-center justify-center gap-2 overflow-x-auto">
