@@ -8,7 +8,7 @@ const currentYear = new Date().getFullYear();
 
 const teamMembers = [
   {
-    name: 'NTEZIRYAYO',
+    name: 'NTEZIRYAYO Jean Baptiste',
     title: 'Founder & Chief Executive Officer',
     image: founderImage,
     description: 'Leading the Academy’s mission to make practical digital education accessible to every learner.'
@@ -28,13 +28,13 @@ export default function AboutPage() {
     <main>
       <section className="px-4 py-8 sm:px-6 sm:py-12">
         <div className="mx-auto grid max-w-6xl items-center gap-8 rounded-3xl bg-white p-5 shadow-[0_18px_60px_rgba(8,47,85,0.08)] sm:p-8 lg:grid-cols-[minmax(280px,0.8fr)_1.2fr]">
-          <img src={founderImage} alt="NTEZIRYAYO, Founder of Global Coding Academy" className="h-[380px] w-full rounded-2xl object-cover object-top sm:h-[500px]" />
+          <img src={founderImage} alt="NTEZIRYAYO Jean Baptiste, Founder of Global Coding Academy" className="h-[380px] w-full rounded-2xl object-cover object-top sm:h-[500px]" />
           <div className="py-3 sm:p-4"><p className="text-xs font-black uppercase tracking-[0.18em] text-[#0b71b9]">Message from the Founder</p>
             <h2 className="mt-2 text-3xl font-black text-[#082f55] sm:text-4xl">Learning technology should lead to something real.</h2>
             <blockquote className="mt-6 border-l-4 border-[#ffd700] pl-5 text-base leading-8 text-slate-600 sm:text-lg">
               “I founded Global Coding Academy to give learners a clear path from understanding a concept to using it confidently. Every lesson should include practice, every practice should build a useful skill, and every learner should have the support to keep moving forward. Our goal is to help people create opportunities for themselves, their workplaces, and their communities through technology.”
             </blockquote>
-            <div className="mt-7"><strong className="block text-lg text-[#082f55]">NTEZIRYAYO</strong><span className="text-sm font-bold text-[#0b71b9]">Founder & CEO, Global Coding Academy</span></div>
+            <div className="mt-7"><strong className="block text-lg text-[#082f55]">NTEZIRYAYO Jean Baptiste</strong><span className="text-sm font-bold text-[#0b71b9]">Founder & CEO, Global Coding Academy</span></div>
           </div>
         </div>
       </section>
