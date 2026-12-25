@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
@@ -946,16 +945,7 @@ export default function LandingPage() {
                 <p className="brand-name">Global Coding Academy</p>
                 <p className="brand-slogan"><span aria-hidden="true" />Code Today. Build Tomorrow.</p>
               </div>
-              <Link to="/about" className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-black text-[#082f55] transition hover:border-blue-300 hover:bg-blue-100" aria-label="About Global Coding Academy">
-                <span className="lg:hidden" aria-hidden="true">i</span><span className="hidden lg:inline">About</span>
-              </Link>
             </div>
-            {!enrollment && <div className="language-center guest-track-center hidden w-full min-w-0 max-w-xl items-center gap-2 rounded-xl border border-blue-800 bg-gradient-to-r from-[#061f3a] via-[#082f55] to-[#0b416f] px-2.5 py-2 shadow-sm shadow-blue-950/20 lg:mx-3 lg:flex lg:flex-1">
-              <div className="learning-track-switch flex min-w-0 flex-1 items-center justify-center gap-2 overflow-x-auto">
-                  <button type="button" onClick={() => setSelectedLearningPath('word')} aria-pressed={selectedLearningCourse.category === 'office'} className={`group flex shrink-0 items-center gap-2 rounded-lg px-4 py-2 text-xs font-black tracking-wide transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${selectedLearningCourse.category === 'office' ? 'bg-white text-[#082f55] ring-2 ring-[#ffd700]' : 'bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20'}`}><span className={`grid h-6 w-6 place-items-center rounded-md text-sm ${selectedLearningCourse.category === 'office' ? 'bg-blue-100 text-blue-700' : 'bg-white/15'}`}>✦</span><span className="learning-track-label">Learn ICT</span></button>
-                  <button type="button" onClick={() => setSelectedLearningPath('web')} aria-pressed={selectedLearningCourse.category === 'coding'} className={`group flex shrink-0 items-center gap-2 rounded-lg px-4 py-2 text-xs font-black tracking-wide transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${selectedLearningCourse.category === 'coding' ? 'bg-[#ffd700] text-[#082f55] ring-2 ring-white' : 'bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20'}`}><span className={`grid h-6 w-6 place-items-center rounded-md font-mono text-[10px] ${selectedLearningCourse.category === 'coding' ? 'bg-[#082f55] text-white' : 'bg-white/15'}`}>&lt;/&gt;</span><span className="learning-track-label">Coding</span></button>
-              </div>
-            </div>}
             <div className="flex items-center justify-end gap-1.5 lg:hidden">
               {enrollment && <button type="button" onClick={() => { setShowMobileLanguageSidebar(true); setShowMobileSidebar(false); }} className="flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileLanguageSidebar} aria-controls="language-sidebar"><span aria-hidden="true">文</span><span className="max-w-20 truncate">{packageLanguages.find(item => item.id === selectedPackageLanguage)?.name || 'Languages'}</span></button>}
               <button type="button" onClick={() => { setShowMobileSidebar(true); setShowMobileLanguageSidebar(false); }} className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileSidebar} aria-controls="learning-sidebar"><span aria-hidden="true">☰</span> Lessons</button>
