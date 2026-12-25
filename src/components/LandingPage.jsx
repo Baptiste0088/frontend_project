@@ -526,8 +526,6 @@ export default function LandingPage() {
     level_name: preview.path?.level, trade_name: preview.path?.trade,
   } : savedEnrollment;
   const owner = learnerId(profileUser, savedEnrollment);
-  const progressState = usePracticeProgress(!isAdmin && enrollment && owner);
-  const progress = progressState?.data;
   const loginRequested = new URLSearchParams(location.search).get('signin') === '1';
   const [showEnrollment, setShowEnrollment] = useState(loginRequested);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -565,6 +563,11 @@ export default function LandingPage() {
   const packageLoading = Boolean(activeTradeId && !currentCatalog);
   const { languages: packageLanguages = [], chapters: packageChapters = {}, pages: packagePages = {}, error: packageError = '' } = currentCatalog || {};
   const [selectedPackageLanguage, setSelectedPackageLanguage] = useState('');
+  const progressOwner = !isAdmin && enrollment && owner;
+  const resumeProgressState = usePracticeProgress(progressOwner);
+  const progressState = usePracticeProgress(progressOwner, selectedPackageLanguage);
+  const resumeProgress = resumeProgressState?.data;
+  const progress = progressState?.data;
   const [expandedChapter, setExpandedChapter] = useState('');
   const [pageSelection, setPageSelection] = useState({ pageId: '' });
   const selectedPackagePage = pageSelection.pageId;
@@ -603,10 +606,12 @@ export default function LandingPage() {
   const enrolledTrade = [...new Set(learningPaths.map(path => path.trade_name).filter(Boolean))].join(', ') || 'Choose trade';
   const displayedProgress = progress ? (progress.total ? Math.floor(100 * progress.completed / progress.total) : 0) : null;
   const profileImage = profileImageUrl(profileUser?.profile_image || profileUser?.profileImage || profileUser?.avatar_url) || '';
+  const selectedPackageLanguageRecord = packageLanguages.find(item => item.id === selectedPackageLanguage);
+  const selectedLanguageName = selectedPackageLanguageRecord?.name || '';
   const selectedLanguageChapters = packageChapters[selectedPackageLanguage] || [];
   const publishedLessonPages = selectedLanguageChapters.flatMap((chapter) => packagePages[chapter.id] || []);
   const activePackagePage = Object.values(packagePages).flat().find((page) => page.id === selectedPackagePage);
-  const activities = activePackagePage ? exercisesOnPage(activePackagePage, packageLanguages.find(item => item.id === selectedPackageLanguage)?.name) : [];
+  const activities = activePackagePage ? exercisesOnPage(activePackagePage, selectedLanguageName) : [];
   const showEmptyLesson = enrollment && !activePackagePage && (!activeTradeId || !packageLoading);
   const activePackagePageIndex = publishedLessonPages.findIndex((page) => page.id === selectedPackagePage);
   const previousPackagePage = activePackagePageIndex > 0 ? publishedLessonPages[activePackagePageIndex - 1] : null;
@@ -678,7 +683,7 @@ export default function LandingPage() {
     const direct = Object.fromEntries(new URLSearchParams(location.search));
     const pending = pendingLesson(owner);
     const targets = [direct, (pending?.preview || '') === previewId && pending, !isAdmin && lastLesson(owner)];
-    const result = resumeLesson(loaded, targets, progress);
+    const result = resumeLesson(loaded, targets, resumeProgress);
     forgetPendingLesson();
     if (result?.activity) {
       location.replace(practiceLink(result.activity, result.language.id, result.page.id, previewId));
@@ -692,7 +697,7 @@ export default function LandingPage() {
     updateLessonLocation(isAdmin ? '' : owner, language?.id, page?.id);
   });
 
-  const readyToResume = isAdmin || !owner || Boolean(progressState);
+  const readyToResume = isAdmin || !owner || Boolean(resumeProgressState);
   useEffect(() => {
     if (!activeTradeId || !readyToResume) return;
     const controller = new AbortController();
@@ -963,8 +968,8 @@ export default function LandingPage() {
               </div>}
               {enrollment && <>
               {!isAdmin && <div className="mobile-progress-wrap relative lg:hidden">
-                <button type="button" onClick={() => setShowMobileProgress(current => !current)} className="mobile-progress-control" aria-expanded={showMobileProgress} aria-label={`Practice progress ${displayedProgress === null ? 'not available' : displayedProgress + '%'}`}><span aria-hidden="true">◔</span><strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong></button>
-                {showMobileProgress && <div className="mobile-progress-popover" role="status"><strong>Practice progress</strong><span>{progress ? `${progress.completed} completed · ${progress.remaining} remaining` : 'Progress is loading…'}</span>{progressState?.error && <small role="alert">{progressState.error}</small>}<span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span></div>}
+                <button type="button" onClick={() => setShowMobileProgress(current => !current)} className="mobile-progress-control" aria-expanded={showMobileProgress} aria-label={`${selectedLanguageName || 'Language'} progress ${displayedProgress === null ? 'not available' : displayedProgress + '%'}`}><span aria-hidden="true">◔</span><strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong></button>
+                {showMobileProgress && <div className="mobile-progress-popover" role="status"><strong>{selectedLanguageName ? `${selectedLanguageName} progress` : 'Language progress'}</strong><span>{progress ? `${progress.completed} completed · ${progress.remaining} remaining` : 'Progress is loading…'}</span>{progressState?.error && <small role="alert">{progressState.error}</small>}<span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span></div>}
               </div>}
               <label className="mobile-learning-path lg:hidden">
                 <select aria-label="Choose level and learning path" value={activeEnrollmentPathKey} onChange={(event) => selectEnrollmentPath(event.target.value)}>
@@ -972,7 +977,7 @@ export default function LandingPage() {
                 </select>
               </label>
               {!isAdmin && <div className="profile-meta-card progress-card desktop-progress-card" aria-live="polite">
-                <span>Practice progress</span>
+                <span>{selectedLanguageName ? `${selectedLanguageName} progress` : 'Language progress'}</span>
                 <strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong>
                 {progress && <span>{progress.completed} completed · {progress.remaining} remaining</span>}
                 {progressState?.error && <small role="alert">{progressState.error}</small>}

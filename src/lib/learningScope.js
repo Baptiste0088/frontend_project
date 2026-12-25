@@ -26,19 +26,21 @@ export function useAdminPreview(isAdmin) {
   return { paths, error, selection, choose, path };
 }
 
-export function usePracticeProgress(userKey) {
+export function usePracticeProgress(userKey, languageId = '') {
   const [state, setState] = useState(null);
   useEffect(() => {
     if (!userKey) return;
+    const scopeKey = `${userKey}:${languageId || 'all'}`;
     let active = true;
     let request;
     function refresh() {
       request?.abort();
       request = new AbortController();
       const { signal } = request;
-      learningRequest('progress', { signal, requestOwner: userKey }).then(data => {
-        if (active && !signal.aborted) setState({ userKey, data });
-      }).catch(error => { if (active && !signal.aborted) setState({ userKey, error: error.message }); });
+      const query = languageId ? `?${new URLSearchParams({ language_id: languageId })}` : '';
+      learningRequest(`progress${query}`, { signal, requestOwner: userKey }).then(data => {
+        if (active && !signal.aborted) setState({ scopeKey, data });
+      }).catch(error => { if (active && !signal.aborted) setState({ scopeKey, error: error.message }); });
     }
     function storage(event) { if (event.key === 'gcaPracticeUpdated') refresh(); }
     refresh();
@@ -47,6 +49,6 @@ export function usePracticeProgress(userKey) {
     window.addEventListener('storage', storage);
     return () => { active = false; request?.abort(); window.removeEventListener('focus', refresh);
       window.removeEventListener('pageshow', refresh); window.removeEventListener('storage', storage); };
-  }, [userKey]);
-  return state?.userKey === userKey ? state : null;
+  }, [userKey, languageId]);
+  return state?.scopeKey === `${userKey}:${languageId || 'all'}` ? state : null;
 }
