@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { wordActivities, practiceUrl } from '../lib/wordPractice';
+import PracticeAssistant from '../components/PracticeAssistant';
 import { addAgendaRow, cleanDocument, learnerDraftKey, placeCursor, readDraft } from '../lib/wordDocument';
 import noticeTemplate from '../data/word-notice-template.json';
 import './word-practice.css';
@@ -186,7 +187,15 @@ function LessonWorkspace({lesson,embedded,isNote,draftKey,go}) {
             onDrop={e=>e.preventDefault()} /></div>
           <div className="wl-status"><span role="status">{status}</span><span data-lesson-control="Word count">{words} {words===1?'word':'words'}</span><label>Zoom <select aria-label="Document zoom" value={zoom} onChange={e=>setZoom(Number(e.target.value))}>{[90,100,110,125].map(z=><option key={z} value={z}>{z}%</option>)}</select></label></div>
         </section>
-        <div className="wl-review"><button type="button" data-lesson-control="Check my work" onClick={()=>setChecks({lesson,items:checkExercise(lesson,editor.current,name,zoom)})}>Check my work</button>{!embedded&&lesson<wordActivities.length&&<button type="button" onClick={()=>go(lesson+1)}>Next exercise →</button>}</div>
+        <div className="wl-review">
+          <button type="button" data-lesson-control="Check my work" onClick={()=>setChecks({lesson,items:checkExercise(lesson,editor.current,name,zoom)})}>Check my work</button>
+          <PracticeAssistant editor="word" inspect={() => {
+            const items = checkExercise(lesson, editor.current, name, zoom);
+            setChecks({lesson, items});
+            return items.map(([done, task]) => ({done, task}));
+          }} />
+          {!embedded&&lesson<wordActivities.length&&<button type="button" onClick={()=>go(lesson+1)}>Next exercise →</button>}
+        </div>
         {checks?.lesson===lesson&&<section className="wl-checks" aria-live="polite"><h2>Practice feedback</h2><ul>{checks.items.map(([ok,message])=><li key={message}><strong className={ok?'wl-done':'wl-try'}>{ok?'Done':'To practise'}</strong> {message}</li>)}</ul></section>}
         <p className="wl-storage">Your draft stays in this browser on this device. Download a Word copy to take it with you.</p>
         {lesson===3&&<p className="wl-originals">Original practice files <a href="/word-practice-files/club-meeting-notice.dotx" download>Word template (.dotx)</a> <a href="/word-practice-files/club-meeting-notice.docx" download>Starter document (.docx)</a></p>}

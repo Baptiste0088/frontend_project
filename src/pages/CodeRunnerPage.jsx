@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PracticeEntry from '../components/PracticeEntry';
+import PracticeAssistant from '../components/PracticeAssistant';
 import { finishPractice, instructionList, requestPracticeHelp, runLearningProgram } from '../lib/learning';
 import { evaluateCodePractice } from '../lib/codePracticeChecks';
 import { compilers, runProgram } from '../lib/runProgram';
@@ -55,7 +56,7 @@ function Runner({ assignment, saved }) {
   const completedSteps = notes ? confirmed : automaticSteps;
   const allStepsDone = completedSteps.length === steps.length;
   const nextMissing = checks.find(check => !check.done);
-  const canAskAI = Boolean(assignment && !assignment.preview && code.trim() && (nextMissing || failed));
+  const canAskAI = !assignment?.preview && Boolean(nextMissing || failed || (!assignment && !passed));
 
   const runCode = async () => {
     setRunning(true);
@@ -89,7 +90,9 @@ function Runner({ assignment, saved }) {
     setAskingAI(true);
     setAiError('');
     try {
-      const answer = await requestPracticeHelp(assignment, code, checks, failed ? result.slice(0, 2000) : '');
+      if (!localStorage.getItem('gcaAuthToken')) throw new Error('Sign in to use AI assistance.');
+      const answer = await requestPracticeHelp(assignment, code, assignment ? checks :
+        [{task: 'Run the program successfully.', done: passed}], failed ? result.slice(0, 2000) : '');
       if (requestId === aiRequest.current) setAiAnswer(answer);
     } catch (error) {
       if (requestId === aiRequest.current) setAiError(error.message || 'AI help is temporarily unavailable.');
@@ -115,6 +118,9 @@ function Runner({ assignment, saved }) {
         <div className={assignment ? 'grid gap-0 sm:gap-4 md:grid-cols-[minmax(180px,260px)_1fr]' : ''}>
         {assignment && <aside className="border-x-0 border-y border-slate-700 p-3 sm:rounded-xl sm:border sm:p-4" aria-label="Practice tasks">
           <h2 className="font-bold">Practice tasks</h2><p className="my-2 text-sm">{assignment.label}</p>
+          {notes && <PracticeAssistant assignment={assignment} editor="written" disabled={submitting}
+            tasks={steps.map((task, i) => ({ task, done: confirmed.includes(i) }))}
+            detail={code.trim() ? '' : 'The response is blank.'} />}
           {!notes && <p className="my-3 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs leading-5 text-slate-300">Tasks update automatically as you edit and run your code.</p>}
           {notes ? <ol>{steps.map((step,i) => <li key={i} className="my-2"><label className={confirmed.includes(i) ? 'text-green-300' : ''}>
             <input type="checkbox" disabled={submitting} checked={confirmed.includes(i)} onChange={e => { const checked=e.target.checked; setConfirmed(old => checked ? [...old,i] : old.filter(n=>n!==i)); }} /> {step}
@@ -134,7 +140,7 @@ function Runner({ assignment, saved }) {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-3 py-2 sm:px-4">
               <div className="flex items-center gap-2"><span className="text-sm font-bold">Result</span><span className={`h-2.5 w-2.5 rounded-full ${failed ? 'bg-red-500' : 'bg-emerald-400'}`} /><span className="hidden text-xs text-slate-400 sm:inline">{compilers[language].name}</span></div>
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {assignment && !assignment.preview && <button type="button" onClick={askAI} disabled={!canAskAI || askingAI || submitting || running} className="rounded-md border border-violet-400 bg-violet-600 px-3 py-2 text-xs font-black text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40">{askingAI ? 'AI checking…' : '✦ AI assistance'}</button>}
+                {!assignment?.preview && <button type="button" onClick={askAI} disabled={!canAskAI || askingAI || submitting || running} className="rounded-md border border-violet-400 bg-violet-600 px-3 py-2 text-xs font-black text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40">{askingAI ? 'AI checking…' : '✦ AI assistance'}</button>}
                 <button type="button" onClick={runCode} disabled={submitting || running || !code.trim()} className="rounded-md bg-[#ffd700] px-3 py-2 text-xs font-black text-[#082f55] disabled:opacity-50">{running ? 'Running…' : '▶ Run code'}</button>
               </div>
             </div>

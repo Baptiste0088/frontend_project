@@ -94,7 +94,7 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   const allStepsDone = checks.length > 0 && checks.every(check => check.done);
   const nextMissing = checks.find(check => !check.done);
   const hasStarted = source.trim().length > 0;
-  const canAskAI = hasStarted && !assignment.preview && Boolean(nextMissing || runtimeError);
+  const canAskAI = !assignment.preview && Boolean(nextMissing || runtimeError);
 
   return <main className="min-h-screen bg-slate-950 p-0 text-left text-slate-100 sm:p-5">
     <div className="mx-auto max-w-[1600px]">

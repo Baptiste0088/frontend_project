@@ -11,6 +11,7 @@ import { observeWordControls, validWordFilename } from '../lib/wordInterface';
 import { API_BASE_URL } from '../lib/api';
 import OfficePracticeGuide from './OfficePracticeGuide';
 import SubjectWorkspace from './SubjectWorkspace';
+import PracticeAssistant from '../components/PracticeAssistant';
 import './office-practice.css';
 
 const runtime = '/compiler/runtime/9.3.0.133-24e34b4f401d86dfb31def637358e2fa/vendor';
@@ -112,6 +113,12 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
   const completedCount = checkedTasks.filter(task => task.done).length;
   const workbookChecked = !isExcel || !!grade?.every(row => row.correct);
   const practiceComplete = Boolean(assignment) && completedCount === checkedTasks.length && workbookChecked;
+  const nextTask = checkedTasks.find(task => !task.done);
+  const helpDetail = nextTask?.prompt || nextTask?.feedback || nextTask?.hint?.hint ||
+    (isExcel && !workbookChecked && !nextTask ? 'Choose Check result to verify the spreadsheet.' : '');
+  const helpTasks = tasks.length ? tasks.map(task => ({
+    task: task.text, done: task.done || task.instructionOnly,
+  })) : [{ task: 'Get started with ' + (practice.file ? 'this file' : practice.title), done: false }];
   const tracksWordActions = assignment?.block.checks?.some(check => check.type === 'action' || check.type === 'save_as');
   const checksDocument = assignment?.block.checks?.some(check => check.type !== 'action' && check.type !== 'save_as');
   const needsFilename = recordingId || assignment?.block.checks?.some(check => check.type === 'save_as') || excelPlan.some(step => step.some(c => c.filename));
@@ -470,6 +477,8 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
       {recordingId && <button type="button" className="office-submit" disabled={status !== 'ready'} onClick={() => exportFile('record')}>Finish recording</button>}
       {!recordingId && !assignment && practice.id === 'document' && <button type="button" disabled={status === 'saving'}
         onClick={() => changeFile(marksExercise)}>Try student marks</button>}
+      {!recordingId && <PracticeAssistant assignment={assignment} editor={practice.app}
+        tasks={helpTasks} detail={helpDetail} complete={practiceComplete && tasks.length > 0} disabled={status === 'saving'} />}
       {isMarks && <button className="office-submit" data-guide-control="check" type="button" disabled={status !== 'ready'}
         onClick={() => exportFile('submit')}>Submit for marking</button>}
       {(assignment || (standaloneHint && practice.id === initial.id)) && <>

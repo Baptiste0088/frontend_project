@@ -125,13 +125,14 @@ export function runLearningProgram(assignment, source, stdin) {
     });
 }
 
-export function requestPracticeHelp(assignment, code, checks, runtimeError = '') {
-  const query = new URLSearchParams({ language_id: assignment.languageId });
-  return learningRequest('pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +
-    encodeURIComponent(assignment.block.id) + '/ai-help?' + query, {
+export function requestPracticeHelp(assignment, code, checks, runtimeError = '', editor = 'code', detail = '') {
+  const path = assignment ? 'pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +
+    encodeURIComponent(assignment.block.id) + '/ai-help?' + new URLSearchParams({ language_id: assignment.languageId })
+    : 'practice-help';
+  return learningRequest(path, {
       method: 'POST', assignment,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, runtime_error: runtimeError,
-        checks: checks.map(({ task, done }) => ({ task, done })) }),
+      body: JSON.stringify({ editor, detail: detail.slice(0, 800), code, runtime_error: runtimeError,
+        checks: checks.map(({ task, done }) => ({ task, done: Boolean(done) })) }),
     });
 }

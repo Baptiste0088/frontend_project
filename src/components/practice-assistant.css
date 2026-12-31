@@ -1,0 +1,19 @@
+.subject-studio button.practice-assist:not(.studio-box), .office-practice header button.practice-assist,
+.wl-review button.practice-assist, button.practice-assist {
+  background: #6431b6; color: white; font-weight: 600; border: 1px solid #ac8ee9;
+  padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px;
+}
+button.practice-assist:disabled { opacity: .65; cursor: wait; }
+.practice-help-dialog {
+  width: min(440px, 94vw); max-height: 86dvh; margin: auto; padding: 0; background: white;
+  color: #142a41; font: 15px/1.5 Tahoma, sans-serif; text-align: left; border: 0;
+  border-radius: 14px; box-shadow: 0 18px 60px #07173538; overflow-wrap: anywhere;
+}
+.practice-help-dialog::backdrop { background: #0a142969; }
+.practice-help-dialog header { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; color: white; background: #472088; }
+.practice-help-dialog header button { font-size: 24px; color: white; background: transparent; border: none; cursor: pointer; padding: 0 6px; }
+.practice-help-dialog > div { display: grid; gap: 12px; padding: 18px; }
+.practice-help-dialog section { padding: 12px; color: #932c35; background: #fff2f3; border-radius: 8px; }
+.practice-help-dialog section + section { color: #00634d; background: #e5f8f2; }
+.practice-help-dialog a { display: block; margin-top: 10px; text-decoration: underline; color: #5628a6; }
+.practice-help-dialog small { color: #53677a; }

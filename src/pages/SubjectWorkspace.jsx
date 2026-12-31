@@ -1,5 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { checkSubjectWork, finishPractice, instructionList } from '../lib/learning';
+import { heights, wireframeState } from '../lib/wireframe';
+import PracticeAssistant from '../components/PracticeAssistant';
 import './subject-workspace.css';
 
 const photopea = 'https://www.photopea.com';
@@ -117,7 +119,6 @@ function GitTerminal({ rows, change, steps, replies, busy }) {
   </div>;
 }
 
-const heights = { heading: 48, text: 64, image: 112, button: 44 };
 function Wireframe({ rows, change, busy }) {
   const [selected, select] = useState(0);
   const item = rows[selected];
@@ -129,7 +130,8 @@ function Wireframe({ rows, change, busy }) {
       {Object.keys(heights).map(kind => <button key={kind} disabled={busy || rows.length>=8} onClick={() => {
         const bottom = rows.reduce((y,r) => Math.max(y,r.y+heights[r.kind]), 4);
         select(rows.length);
-        change([...rows,{kind,x:32,y:clamp(bottom+12,480-heights[kind]),label:kind==='image'?'Image':''}]);
+        const label = {heading:'Lesson title', image:'Image', text:'Lesson text', button:''}[kind];
+        change([...rows,{kind,x:32,y:clamp(bottom+12,480-heights[kind]),label}]);
       }}>+ {kind}</button>)}
     </div>
     <div className="studio-frame" aria-label="Phone layout">
@@ -141,10 +143,10 @@ function Wireframe({ rows, change, busy }) {
           x:clamp(e.clientX-drag.current.x,64), y:clamp(e.clientY-drag.current.y,480-heights[r.kind]),
         }); }}
         onLostPointerCapture={()=>{ drag.current=null; }}
-      >{r.label || r.kind}</button>)}
+      >{r.label || (r.kind==='button' ? 'Add a label' : r.kind)}</button>)}
     </div>
     {item && <fieldset disabled={busy} className="studio-tools">
-      {item.kind!=='image' && <label>Label <input value={item.label} maxLength={60} onChange={e=>update(selected,{label:e.target.value})} /></label>}
+      {item.kind!=='image' && <label>Label <input value={item.label} placeholder={item.kind==='button'?'e.g. Next':item.kind} maxLength={60} onChange={e=>update(selected,{label:e.target.value})} /></label>}
       <label>X <input type="number" min="0" max="64" value={item.x} onChange={e=>update(selected,{x:clamp(+e.target.value,64)})} /></label>
       <label>Y <input type="number" min="0" max={480-heights[item.kind]} value={item.y} onChange={e=>update(selected,{y:clamp(+e.target.value,480-heights[item.kind])})} /></label>
       <button onClick={()=>{change(rows.filter((_,i)=>i!==selected));select(0);}}>Remove</button>
@@ -166,7 +168,9 @@ export default function SubjectWorkspace({ assignment, saved }) {
   const [busy,setBusy] = useState(false);
   const capture=useRef(null);
   const verified=useRef(null);
-  const passed=checks?.length===steps.length && checks.every(Boolean);
+  const layout = editor === 'wireframe' ? wireframeState(rows, block.workspace.elements) : null;
+  const results = checks ?? layout?.checks;
+  const passed=results?.length===steps.length && results.every(Boolean);
   function change(value) {
     if (photo) setFile(value); else setRows(value);
     verified.current=null; setChecks(null); setMessage('');
@@ -182,15 +186,17 @@ export default function SubjectWorkspace({ assignment, saved }) {
       if (results.every(Boolean)) {
         verified.current=work;
         setMessage(photo ? 'Snapshot verified. Submit this PSD or check again after editing.' : 'All checks passed. Submit to save your progress.');
-      } else setMessage('Review the steps marked × and check again.');
+      } else setMessage(layout?.issue || 'Review the steps marked × and check again.');
     } catch (e) { setMessage(e.message); }
     finally { setBusy(false); }
   }
   async function submit() {
-    if (!verified.current || busy) return;
+    if (!passed || busy) return;
+    const work = layout ? new Blob([JSON.stringify(rows)]) : verified.current;
+    if (!work) return;
     setBusy(true);
     try {
-      await finishPractice(assignment, verified.current, { lab:block.lab });
+      await finishPractice(assignment, work, { lab:block.lab });
       window.location.assign(assignment.nextUrl || assignment.pageUrl);
     } catch (e) { setMessage(e.message); setBusy(false); }
   }
@@ -199,15 +205,24 @@ export default function SubjectWorkspace({ assignment, saved }) {
     return value.length>=15 && new Set(value.toLowerCase().split(' ')).size>=3 &&
       !rows.slice(0,i).some(x=>x.trim().replace(/\s+/g,' ').toLowerCase()===value.toLowerCase());
   };
+  const tasks = steps.map((task,i) => ({
+    task,
+    done: results?.[i] ?? (editor === 'git' ? i < rows.length : editor === 'worksheet' && fieldDone(rows[i] || '', i)),
+  }));
+  const guidance = layout?.issue || (photo && !checks ? 'No current PSD check. Check Photopea or upload a PSD and choose Check PSD file.' :
+    editor === 'worksheet' ? 'Each response needs at least 15 characters and three distinct words. Avoid duplicate answers.' : '');
+  const layoutStatus = layout && (layout.issue || 'Layout checks passed. Submit to save your progress.');
   return <main className="subject-studio">
     <header><a href={assignment.pageUrl}>‹ Lesson</a><strong>{editorNames[editor]}</strong>
       {!assignment.preview && <>
+        <PracticeAssistant assignment={assignment} editor={editor} tasks={tasks} detail={guidance}
+          disabled={busy} complete={passed} />
         {photo && file && <button disabled={busy} onClick={()=>check(false)}>Check PSD file</button>}
         <button disabled={busy} onClick={()=>check(photo)}>{photo?'Check Photopea':'Check result'}</button>
         <button className="studio-submit" disabled={busy || !passed} onClick={submit}>{assignment.nextUrl?'Submit & continue':'Submit & finish'}</button>
       </>}
     </header>
-    <div role="status" className="studio-status">{assignment.preview?'Admin preview · No progress is saved.':message}</div>
+    <div role="status" className="studio-status">{assignment.preview?'Admin preview · No progress is saved.':message || layoutStatus}</div>
     <div className="studio-layout">
       <aside>
         <h1>{assignment.label}</h1>
@@ -215,9 +230,8 @@ export default function SubjectWorkspace({ assignment, saved }) {
         {photo && <p>Use File → New or Open in Photopea. Work in RGB, 8 bits per channel. Keep the image under 16 megapixels and 8192 px per side. For a Photoshop upload, save a PSD with Maximize Compatibility.</p>}
         {editor==='worksheet' && <p>Write a distinct response of at least 15 characters and three different words for each prompt.</p>}
         <h2>{photo?'File checks':'Tasks'}</h2>
-        <ol>{steps.map((text,i)=>{
-          const done=checks?.[i] ?? (editor==='git'?i<rows.length:editor==='worksheet'?fieldDone(rows[i]||'',i):false);
-          return <li key={i} className={done?'passed':checks?'missed':''}><b>{done?'✓':checks?'×':i+1}</b><span>{text}</span></li>;
+        <ol>{tasks.map(({task,done},i)=>{
+          return <li key={i} className={done?'passed':results?'missed':''}><b>{done?'✓':results?'×':i+1}</b><span>{task}</span></li>;
         })}</ol>
         {photo && <small>Check Photopea captures the active document. Open copy sends the chosen PSD to the embedded editor. Check PSD file checks the file directly. File checks do not grade creative quality.</small>}
       </aside>
