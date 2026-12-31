@@ -1,7 +1,7 @@
 import { getTradeLanguages, loadPublishedLanguage, lessonUrl } from './publishedLessons';
 import { wordActionLabel } from './wordInterface';
 import { compileWordSteps } from './practiceSteps';
-import { exercisesOnPage, practiceLink } from './learning';
+import { exercisesOnPage, practiceLink, practiceTrades } from './learning';
 
 export function describeWordCheck(check) {
   if (check.type === 'action') return wordActionLabel(check.action);
@@ -44,10 +44,19 @@ export function wordPracticeTasks(checks, evidence, filename, grade, steps) {
   });
 }
 
-export async function getAssignments(tradeId, params, signal) {
-  const languages = await getTradeLanguages(tradeId, signal);
+export async function getAssignments(enrollment, params, signal) {
   const selected = params.get('language');
-  const groups = await Promise.all(languages.filter(item => !selected || item.id === selected)
+  const trades = await practiceTrades(params, enrollment, signal);
+  for (const tradeId of trades) {
+    const languages = await getTradeLanguages(tradeId, signal);
+    const matching = languages.filter(item => !selected || item.id === selected);
+    if (matching.length) return assignmentsForTrade(tradeId, matching, params, signal);
+  }
+  return [];
+}
+
+async function assignmentsForTrade(tradeId, languages, params, signal) {
+  const groups = await Promise.all(languages
     .map(async language => ({ language, ...await loadPublishedLanguage(language, signal) })));
   const options = [];
   for (const { language, pageEntries, chapters } of groups) {
@@ -70,18 +79,18 @@ export async function getAssignments(tradeId, params, signal) {
             if (answer?.matches('p,ul,ol')) expectedResult = answer.textContent.trim();
           }
         const preview = params.get('preview');
-        const suffix = preview ? '&preview=' + encodeURIComponent(preview) : '';
+        const suffix = preview ? '&preview=' + encodeURIComponent(preview) : '&trade=' + encodeURIComponent(tradeId);
         const nextPractice = activities[activityIndex + 1];
         options.push({
           key: [language.id, page.id, block.id].join('/'),
-          pageId: page.id, languageId: language.id, preview,
+          pageId: page.id, languageId: language.id, tradeId, preview,
           label: `${language.name} · ${chapter?.name || ''} · Page ${page.page_number} · Activity ${position + 1}`,
           block: authored ? { ...block, checks: authored.checks } : block,
             steps: authored?.steps, expectedResult,
           publishedAt: page.published_at,
           pageUrl: lessonUrl(language.id, page.id) + suffix,
           nextLabel: nextPractice ? 'next practice' : 'next page',
-          nextUrl: nextPractice ? practiceLink(nextPractice, language.id, page.id, preview)
+          nextUrl: nextPractice ? practiceLink(nextPractice, language.id, page.id, preview, tradeId)
             : pages[index + 1] ? lessonUrl(language.id, pages[index + 1].id) + suffix : null,
         });
       }

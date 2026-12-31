@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { interruptedWorkKey, learningRequest, practiceTrade } from '../lib/learning';
+import { interruptedWorkKey, learningRequest } from '../lib/learning';
 import { checkedWordFile } from '../lib/checkedWordFiles';
 import { rememberLesson } from '../lib/learningSession';
 import { getAssignments } from '../lib/wordAssignments';
@@ -15,8 +15,7 @@ export default function PracticeEntry({ params, children }) {
     async function load() {
       const enrollment = JSON.parse(localStorage.getItem('gcaEnrollment') || 'null');
       const user = JSON.parse(localStorage.getItem('gcaUser') || 'null');
-      const trade = await practiceTrade(params, enrollment, signal);
-      const items = trade ? await getAssignments(trade, params, signal) : [];
+      const items = await getAssignments(enrollment, params, signal);
       if (!signal.aborted) setOptions(items.map(item => ({ ...item, owner: user?.uuid || user?.id || enrollment?.user_uuid })));
     }
     load().catch(err => { if (!signal.aborted) setError(err.message); });

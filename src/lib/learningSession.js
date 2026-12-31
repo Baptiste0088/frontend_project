@@ -11,7 +11,7 @@ export function learnerId(user, enrollment) {
 
 function currentDestination() {
   const params = new URLSearchParams(location.search);
-  return Object.fromEntries(['language', 'page', 'block', 'preview'].map(key => [key, params.get(key)]));
+  return Object.fromEntries(['language', 'page', 'block', 'preview', 'trade'].map(key => [key, params.get(key)]));
 }
 
 export function clearLearningSession() {
@@ -29,7 +29,7 @@ export function goToLearningLogin(token, assignment, requestOwner) {
   openingLogin = true;
   const owner = assignment?.owner || requestOwner || learnerId(read(localStorage, 'gcaUser'), read(localStorage, 'gcaEnrollment'));
   const target = assignment ? { language: assignment.languageId, page: assignment.pageId,
-    block: assignment.block.id, preview: assignment.preview } : currentDestination();
+    block: assignment.block.id, preview: assignment.preview, trade: assignment.tradeId } : currentDestination();
   try { sessionStorage.setItem(pendingKey, JSON.stringify({ ...target, owner })); }
   catch { /* Login can still resume from the learner's saved progress. */ }
   clearLearningSession();

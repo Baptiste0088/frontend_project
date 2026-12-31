@@ -9,6 +9,7 @@ import { useAdminPreview, usePracticeProgress } from '../lib/learningScope';
 import { practiceSteps } from '../lib/practiceSteps';
 import { clearLearningSession, forgetPendingLesson, goToLearningLogin, lastLesson, learnerId, pendingLesson, rememberLesson } from '../lib/learningSession';
 import { resumeLesson } from '../lib/lessonResume';
+import { enrollmentLearningPaths, learningPathKey, preferredLearningPath } from '../lib/learningPaths';
 
 const prepareProfileImage = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -192,26 +193,9 @@ function curriculumTradeKey(enrollment) {
   return 'ALL';
 }
 
-function learningPathKey(path) {
-  if (!path?.trade_id) return '';
-  return [path?.occupation_id || '', path?.level_id || '', path?.trade_id || ''].join(':');
-}
-
-function enrollmentLearningPaths(enrollment) {
-  if (enrollment?.learning_paths?.length) return enrollment.learning_paths;
-  const trades = enrollment?.trades?.length
-    ? enrollment.trades
-    : (enrollment?.trade_id ? [{ id: enrollment.trade_id, name: enrollment.trade_name, code: enrollment.trade_code }] : []);
-  return trades.map(trade => ({
-    occupation_id: enrollment?.occupation_id, occupation_name: enrollment?.occupation_name, occupation_code: enrollment?.occupation_code,
-    level_id: enrollment?.level_id, level_name: enrollment?.level_name, level_code: enrollment?.level_code,
-    trade_id: trade.id, trade_name: trade.name, trade_code: trade.code,
-  }));
-}
-
 const officeBlockNames = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint' };
 
-function PracticeBlock({ block, languageId, pageId, preview, done }) {
+function PracticeBlock({ block, languageId, pageId, preview, tradeId, done }) {
   const html = block.app === 'html';
   const name = html ? block.editorLanguage || 'HTML' : officeBlockNames[block.type] || (block.starter ? 'Coding' : 'Written');
   const steps = practiceSteps(block.instructions);
@@ -220,7 +204,7 @@ function PracticeBlock({ block, languageId, pageId, preview, done }) {
     {block.starter && !html && <pre className="overflow-auto"><code>{block.starter.code}</code></pre>}
     {steps.length > 0 && <ol className="mt-2 list-decimal space-y-1 pl-6">{steps.map((step, i) => <li key={i}>{step}</li>)}</ol>}
     <a className="mt-3 inline-block rounded bg-[#082f55] px-4 py-2 font-bold text-white" target="_blank" rel="noopener noreferrer"
-      href={practiceLink(block, languageId, pageId, preview)}>{html ? `Open ${name} editor` : block.starter ? 'Run code' : 'Open ' + name + ' practice'} ↗</a>
+      href={practiceLink(block, languageId, pageId, preview, tradeId)}>{html ? `Open ${name} editor` : block.starter ? 'Run code' : 'Open ' + name + ' practice'} ↗</a>
   </section>;
 }
 
@@ -489,8 +473,10 @@ function _validateCode(code) {
   return errors;
 }
 
-function updateLessonLocation(owner, language, page) {
+function updateLessonLocation(owner, language, page, tradeId) {
   const url = new URL(location.href);
+  if (owner && tradeId) url.searchParams.set('trade', tradeId);
+  else url.searchParams.delete('trade');
   if (language) url.searchParams.set('language', language);
   else url.searchParams.delete('language');
   if (page) url.searchParams.set('page', page);
@@ -547,13 +533,8 @@ export default function LandingPage() {
   const [selectedLearningPath, setSelectedLearningPath] = useState('word');
   const [catalog, setCatalog] = useState(null);
   const learningPaths = enrollmentLearningPaths(enrollment);
-  const learningPathKeys = learningPaths.map(learningPathKey);
-  const [selectedEnrollmentPath, setSelectedEnrollmentPath] = useState(() => {
-    const rememberedPath = localStorage.getItem('gcaSelectedLearningPath');
-    if (learningPathKeys.includes(rememberedPath)) return rememberedPath;
-    const rememberedTrade = localStorage.getItem('gcaSelectedTrade');
-    return learningPathKey(learningPaths.find(path => path.trade_id === rememberedTrade) || learningPaths[0]);
-  });
+  const [selectedEnrollmentPath, setSelectedEnrollmentPath] = useState(() =>
+    learningPathKey(preferredLearningPath(learningPaths, new URLSearchParams(location.search).get('trade'))));
   const activeEnrollmentPath = learningPaths.find(path => learningPathKey(path) === selectedEnrollmentPath) || learningPaths[0];
   const activeEnrollmentPathKey = learningPathKey(activeEnrollmentPath);
   const activeTradeId = activeEnrollmentPath?.trade_id || '';
@@ -685,7 +666,7 @@ export default function LandingPage() {
     const result = resumeLesson(loaded, targets, resumeProgress);
     forgetPendingLesson();
     if (result?.activity) {
-      location.replace(practiceLink(result.activity, result.language.id, result.page.id, previewId));
+      location.replace(practiceLink(result.activity, result.language.id, result.page.id, previewId, loaded.tradeId));
       return;
     }
     const language = result?.language || loaded.languages[0];
@@ -693,7 +674,7 @@ export default function LandingPage() {
     setSelectedPackageLanguage(language?.id || '');
     setExpandedChapter(page?.chapter_id || loaded.chapters[language?.id]?.[0]?.id || '');
     setPageSelection({ pageId: page?.id || '' });
-    updateLessonLocation(isAdmin ? '' : owner, language?.id, page?.id);
+    updateLessonLocation(isAdmin ? '' : owner, language?.id, page?.id, loaded.tradeId);
   });
 
   const readyToResume = isAdmin || !owner || Boolean(resumeProgressState);
@@ -734,14 +715,14 @@ export default function LandingPage() {
     setExpandedChapter(firstPage?.chapter_id || '');
     setPageSelection({ pageId: firstPage?.id || '' });
     setShowMobileLanguageSidebar(false);
-    updateLessonLocation(isAdmin ? '' : owner, languageId, firstPage?.id);
+    updateLessonLocation(isAdmin ? '' : owner, languageId, firstPage?.id, activeTradeId);
   };
 
   const selectPublishedPage = (page, headingIndex) => {
     setPageSelection({ pageId: page.id, headingIndex, scroll: true });
     setExpandedChapter(page.chapter_id);
     setShowMobileSidebar(false);
-    updateLessonLocation(isAdmin ? '' : owner, selectedPackageLanguage, page.id);
+    updateLessonLocation(isAdmin ? '' : owner, selectedPackageLanguage, page.id, activeTradeId);
   };
 
   const uploadProfileImage = async (event) => {
@@ -877,6 +858,7 @@ export default function LandingPage() {
       return;
     }
     if (loginRequested) history.replaceState(history.state, '', '/');
+    setSelectedEnrollmentPath(learningPathKey(preferredLearningPath(enrollmentLearningPaths(savedEnrollment), pending?.trade)));
     setEnrollment(savedEnrollment);
     setProfileUser(savedUser);
     setShowEnrollment(false);
@@ -1117,7 +1099,7 @@ export default function LandingPage() {
                       if (block.type === 'rich_text') return <div key={block.id} className="chapter-rich-text" dangerouslySetInnerHTML={{ __html: block.content }} />;
                       const activity = activities.find(item => item.id === block.id);
                       if (!activity) return null;
-                      return <PracticeBlock key={block.id} block={activity} languageId={selectedPackageLanguage} pageId={activePackagePage.id} preview={previewId}
+                      return <PracticeBlock key={block.id} block={activity} languageId={selectedPackageLanguage} pageId={activePackagePage.id} preview={previewId} tradeId={activeTradeId}
                         done={progress?.completed_practices.some(([page, id]) => page === activePackagePage.id && id === block.id)} />;
                     })}
                   </div>

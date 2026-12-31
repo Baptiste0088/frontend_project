@@ -3,6 +3,7 @@ import { wordActivities, wordChapterId, wordPracticeNumber } from './wordPractic
 import { goToLearningLogin } from './learningSession';
 import { checkedWordFile } from './checkedWordFiles';
 import { htmlPracticeStarter } from './htmlPracticeChecks';
+import { enrollmentLearningPaths, preferredLearningPath } from './learningPaths';
 
 export async function learningRequest(path, { assignment, requestOwner, saveInterruptedWork, ...options } = {}) {
   const token = localStorage.getItem('gcaAuthToken');
@@ -28,12 +29,19 @@ export function previewKey(path) {
   return [path.occupation_id, path.level_id, path.trade_id].join('/');
 }
 
-export async function practiceTrade(params, enrollment, signal) {
-  if (!params.has('preview')) return enrollment?.trade_id;
+export async function practiceTrades(params, enrollment, signal) {
+  if (!params.has('preview')) {
+    const paths = enrollmentLearningPaths(enrollment);
+    const current = preferredLearningPath(paths, params.get('trade'));
+    if (!current?.trade_id) return [];
+    // Older exercise links only identify the language, page and block.
+    if (!params.get('language')) return [current.trade_id];
+    return [...new Set([current.trade_id, ...paths.map(path => path.trade_id).filter(Boolean)])];
+  }
   const { paths } = await learningRequest('admin/curriculum', { signal });
   const selected = paths.find(path => path.trade_id && previewKey(path) === params.get('preview'));
   if (!selected) throw new Error('Choose an available trade in the admin preview.');
-  return selected.trade_id;
+  return [selected.trade_id];
 }
 
 export function exercisesOnPage(page, languageName) {
@@ -62,11 +70,12 @@ export function exercisesOnPage(page, languageName) {
   return activities;
 }
 
-export function practiceLink(block, language, page, preview) {
+export function practiceLink(block, language, page, preview, tradeId) {
   const app = block.app || block.type;
   const params = new URLSearchParams({ app, language, page, block: block.id });
   if (block.template) params.set('template', block.template);
   if (preview) params.set('preview', preview);
+  else if (tradeId) params.set('trade', tradeId);
   return (['code', 'practice', 'html'].includes(app) ? '/code-runner/?' : '/compiler/?') + params;
 }
 
