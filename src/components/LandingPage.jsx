@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
+import AcademyHome from './AcademyHome';
 import AcademyLoader from './AcademyLoader';
 import { guestCourses, orderLearnerCourses } from '../lib/coursePreview';
 import { API_BASE_URL } from '../lib/api';
@@ -432,7 +433,7 @@ export default function LandingPage() {
   } : savedEnrollment;
   const owner = learnerId(profileUser, savedEnrollment);
   const loginRequested = new URLSearchParams(location.search).get('signin') === '1';
-  const [showEnrollment, setShowEnrollment] = useState(loginRequested);
+  const [accessMode, setAccessMode] = useState(loginRequested ? 'login' : '');
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const [accountPaths, setAccountPaths] = useState([]);
@@ -450,7 +451,6 @@ export default function LandingPage() {
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [showMobileLanguageSidebar, setShowMobileLanguageSidebar] = useState(false);
   const [showMobileProgress, setShowMobileProgress] = useState(false);
-  const [selectedLearningPath, setSelectedLearningPath] = useState('');
   const [guestCatalog, setGuestCatalog] = useState(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const [loadingChaptersFor, setLoadingChaptersFor] = useState('');
@@ -489,8 +489,6 @@ export default function LandingPage() {
   const curriculumLanguages = matchingCurriculumLanguages.length ? matchingCurriculumLanguages : rtqfCurriculum[rtqfLevel].languages;
   const selectedCurriculumLanguage = curriculumLanguages.find((language) => language.name === curriculumLanguage) || curriculumLanguages[0];
   const courses = guestCatalog?.courses || [];
-  const selectedLearningCourse = courses.find(course => course.id === selectedLearningPath) || courses[0];
-  const enrollmentLabel = !selectedLearningCourse ? 'Enroll' : selectedLearningCourse.category === 'coding' ? 'Enroll in Coding' : 'Enroll in ICT';
   const activeLevel = levels.find((level) => level.id === selectedLesson.levelId) || levels[0];
   const activeConcept = activeLevel.concepts[selectedLesson.index];
   const activeStep = activeLevel.steps[selectedLesson.index];
@@ -654,14 +652,14 @@ export default function LandingPage() {
   }, [activeTradeId, owner, readyToResume, catalogAttempt]);
 
   const _selectLevel = (levelId) => {
-    if (!enrollment) { setShowEnrollment(true); return; }
+    if (!enrollment) { setAccessMode('choose'); return; }
     setSelectedLevel(levelId);
     setExpandedTocLevel(levelId);
     setSelectedLesson({ levelId, type: 'overview', index: 0 });
   };
 
   const selectLessonItem = (levelId, type, index) => {
-    if (!enrollment) { setShowEnrollment(true); return; }
+    if (!enrollment) { setAccessMode('choose'); return; }
     setSelectedLevel(levelId);
     setExpandedTocLevel(levelId);
     setSelectedLesson({ levelId, type, index });
@@ -807,7 +805,7 @@ export default function LandingPage() {
   function closeEnrollment() {
     forgetPendingLesson();
     if (loginRequested) history.replaceState(history.state, '', '/');
-    setShowEnrollment(false);
+    setAccessMode('');
   }
 
   function enterLearning(savedEnrollment, savedUser) {
@@ -820,26 +818,32 @@ export default function LandingPage() {
     setSelectedEnrollmentPath(learningPathKey(preferredLearningPath(enrollmentLearningPaths(savedEnrollment), pending?.trade)));
     setEnrollment(savedEnrollment);
     setProfileUser(savedUser);
-    setShowEnrollment(false);
+    setAccessMode('');
   }
 
   if (packageLoading) {
     return <AcademyLoader>{loadingChaptersFor === activeTradeId ? 'Loading chapters…' : 'Loading languages…'}</AcademyLoader>;
   }
-  if (!enrollment && !showEnrollment && !guestCatalog) {
+  if (!enrollment && !accessMode && !guestCatalog) {
     return <AcademyLoader>Loading languages…</AcademyLoader>;
   }
 
+  if (!enrollment) return (
+    <>
+      <div inert={Boolean(accessMode)}>
+        <AcademyHome courses={courses} error={guestCatalog?.error}
+          learners={weeklyBestLearners.map(person => ({ ...person, profile_image: profileImageUrl(person.profile_image) }))}
+          onRetry={() => { setGuestCatalog(null); setPreviewAttempt(value => value + 1); }}
+          onAccess={setAccessMode}
+        />
+      </div>
+      {accessMode && <EnrollmentGate initialName={accountName} initialMode={accessMode}
+        onClose={closeEnrollment} onEnrolled={enterLearning} />}
+    </>
+  );
+
   return (
     <div className={`w-full text-xs ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900'}`}>
-      {showEnrollment && !enrollment && (
-        <EnrollmentGate
-          initialName={accountName}
-          initialMode={loginRequested ? 'login' : 'choose'}
-          onClose={closeEnrollment}
-          onEnrolled={enterLearning}
-        />
-      )}
       {showAccount && enrollment && (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-[#082f55]/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="My account">
           <section className="relative max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-left text-slate-900 shadow-2xl sm:p-7 lg:max-w-5xl">
@@ -898,11 +902,7 @@ export default function LandingPage() {
               {enrollment && <button type="button" onClick={() => { setShowMobileLanguageSidebar(true); setShowMobileSidebar(false); }} className="flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileLanguageSidebar} aria-controls="language-sidebar"><span aria-hidden="true">文</span><span className="max-w-20 truncate">{packageLanguages.find(item => item.id === selectedPackageLanguage)?.name || 'Languages'}</span></button>}
               <button type="button" onClick={() => { setShowMobileSidebar(true); setShowMobileLanguageSidebar(false); }} className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileSidebar} aria-controls="learning-sidebar"><span aria-hidden="true">☰</span> Lessons</button>
             </div>
-            <div className={`flex-wrap items-stretch gap-2 lg:justify-end ${enrollment ? 'profile-meta col-span-2 flex' : 'hidden lg:flex'}`}>
-              {!enrollment && <div className="office-invite flex min-w-0 items-center gap-3 rounded-xl border border-blue-700 bg-[#082f55] px-3 py-2.5 text-white shadow-md sm:px-4">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 text-lg text-[#ffd700]" aria-hidden="true">✦</span>
-                <div className="min-w-0 flex-1"><span className="block text-[9px] font-black uppercase tracking-[0.14em] text-[#ffd700]">Practical learning paths</span><strong className="office-invite-message mt-1 block text-xs leading-5 sm:text-sm">Microsoft Office, programming, React &amp; coding projects</strong></div>
-              </div>}
+            <div className="profile-meta col-span-2 flex flex-wrap items-stretch gap-2 lg:justify-end">
               {enrollment && <>
               {!isAdmin && <div className="mobile-progress-wrap relative lg:hidden">
                 <button type="button" onClick={() => setShowMobileProgress(current => !current)} className="mobile-progress-control" aria-expanded={showMobileProgress} aria-label={`${selectedLanguageName || 'Language'} progress ${displayedProgress === null ? 'not available' : displayedProgress + '%'}`}><span aria-hidden="true">◔</span><strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong></button>
@@ -983,7 +983,7 @@ export default function LandingPage() {
               })}
             </nav>
           </aside>}
-          <aside id="learning-sidebar" className={`practice-sidebar fixed inset-y-0 left-0 z-50 flex h-full shrink-0 flex-col overflow-y-auto border-r text-left shadow-2xl transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 lg:shadow-none ${enrollment ? 'w-[min(92vw,360px)] lg:w-[clamp(288px,32vw,368px)]' : 'w-[min(85vw,300px)] lg:w-[260px]'} ${showMobileSidebar ? 'translate-x-0' : '-translate-x-full'} ${darkMode ? 'border-slate-700 bg-slate-900 text-white' : 'border-slate-300 bg-slate-50 text-slate-900'}`}>
+          <aside id="learning-sidebar" className={`practice-sidebar fixed inset-y-0 left-0 z-50 flex h-full shrink-0 flex-col overflow-y-auto border-r text-left shadow-2xl transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 lg:shadow-none w-[min(92vw,360px)] lg:w-[clamp(288px,32vw,368px)] ${showMobileSidebar ? 'translate-x-0' : '-translate-x-full'} ${darkMode ? 'border-slate-700 bg-slate-900 text-white' : 'border-slate-300 bg-slate-50 text-slate-900'}`}>
             <div className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-3 lg:hidden"><strong className="text-[#082f55]">Learning menu</strong><button type="button" onClick={() => setShowMobileSidebar(false)} className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-lg text-slate-600" aria-label="Close lesson menu">×</button></div>
 
             <nav className="flex-1 overflow-y-auto py-2" aria-label="Lesson table of contents">
@@ -1031,65 +1031,11 @@ export default function LandingPage() {
                   </div>
                 );
               })}
-              {!enrollment && <div className="bg-white p-0.5">
-                {[['office', 'Microsoft Office'], ['coding', 'Programming & coding']].map(([category, label]) => {
-                  const items = courses.filter(course => course.category === category);
-                  if (!items.length) return null;
-                  return <div key={category} className="mb-1 last:mb-0">
-                    <p className="px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em] text-slate-500">{label}</p>
-                    <div className="grid gap-0.5">
-                      {items.map(course => <button type="button" key={course.id}
-                        onClick={() => { setSelectedLearningPath(course.id); setShowMobileSidebar(false); }}
-                        aria-pressed={selectedLearningCourse?.id === course.id}
-                        className="learning-track-button flex min-w-0 items-center gap-2 p-2 text-left">
-                        <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[11px] font-black text-white ${course.color}`}>{course.badge}</span>
-                        <strong className="min-w-0 wrap-anywhere text-xs">{course.name}</strong>
-                      </button>)}
-                    </div>
-                  </div>;
-                })}
-              </div>}
             </nav>
 
           </aside>
-          <article className={`lesson-content min-w-0 flex-1 bg-white text-left text-black lg:overflow-y-auto ${enrollment ? (activePackagePage ? 'published-lesson' : 'p-4 sm:p-6') : 'guest-lesson-content p-0'} ${showEmptyLesson ? 'grid place-items-center' : ''}`} aria-label="Lesson content">
-            <div className={enrollment ? undefined : 'lg:grid lg:min-h-full'}>
-              {!enrollment && (
-                <section className="guest-learning-page grid lg:grid-cols-[1.05fr_0.95fr]">
-                  <div className="flex min-w-0 flex-col justify-between bg-[#082f55] p-5 text-white sm:p-7">
-                    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_10rem] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_11rem]">
-                      <div className="flex min-w-0 flex-col justify-center">
-                        <p className="text-xs font-black uppercase tracking-[0.18em] text-[#ffd700]">Practical ICT, Office and programming</p>
-                        <h1 className="mt-2 max-w-xl text-xl font-black leading-tight sm:text-2xl xl:text-3xl">Build digital skills and learn to code.</h1>
-                        <p className="mt-2 max-w-xl text-xs leading-5 text-blue-100 sm:text-sm">Learn Word, Excel, PowerPoint, web development, JavaScript, React, Python, and C through guided lessons and practical projects.</p>
-                      </div>
-                      <div className="hidden min-h-full overflow-hidden rounded-2xl border border-white/25 bg-white p-3 shadow-xl shadow-blue-950/30 lg:block">
-                        <img src={logo} alt="Global Coding Academy" className="h-full w-full object-contain" />
-                      </div>
-                    </div>
-                    {weeklyBestLearners.length > 0 && <div className="mt-4 max-w-xl"><div className="mb-2 flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.16em] text-[#ffd700]"><span aria-hidden="true">★</span><span>Best learners this week</span></div><div className="flex snap-x gap-4 overflow-x-auto pb-2 [scrollbar-width:thin]">{weeklyBestLearners.map((learner, index) => <figure key={`${learner.profile_image}-${index}`} className="w-16 shrink-0 snap-start text-center"><img src={profileImageUrl(learner.profile_image)} alt={`${learner.full_name} profile`} className="mx-auto h-14 w-14 rounded-full border-2 border-[#ffd700] object-cover shadow-lg" /><figcaption className="mt-1 truncate text-[9px] font-bold text-blue-100">{learner.last_name}</figcaption></figure>)}</div></div>}
-                    <div className="mt-5 flex flex-wrap items-center gap-3"><button type="button" onClick={() => setShowEnrollment(true)} className="rounded-lg bg-[#ffd700] px-6 py-3 font-black text-[#082f55] hover:bg-[#f5ca00]">{enrollmentLabel}</button><span className="text-xs font-bold text-blue-100">Beginner-friendly · Learn by doing</span></div>
-                  </div>
-                  <div className="flex min-w-0 flex-col border-t border-blue-100 lg:border-t-0 lg:border-l bg-white p-5 sm:p-6">
-                    {selectedLearningCourse ? <>
-                    <div className="flex items-center gap-3 border-b border-slate-200 pb-4"><span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg font-black text-white ${selectedLearningCourse.color}`}>{selectedLearningCourse.badge}</span><div><p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-600">Selected learning path</p><h2 className="wrap-anywhere text-xl font-black text-[#082f55]">{selectedLearningCourse.name}</h2></div></div>
-                    <div className="mt-4 flex-1"><h3 className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">What you will learn</h3><ul className="mt-3 grid gap-0.5 text-sm font-bold text-slate-700">{selectedLearningCourse.topics.map((topic, index) => <li key={index} className="flex items-start gap-2 rounded-md bg-blue-50/70 px-3 py-2"><span className="text-emerald-600">✓</span><span>{topic}</span></li>)}</ul></div>
-                    <div className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                      <div className="min-w-0 flex-1 basis-40">
-                        <p className="text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">{selectedLearningCourse.practice ? 'Practice project' : 'Course overview'}</p>
-                        <p className="mt-1 text-sm font-bold leading-5 text-slate-700">{selectedLearningCourse.practice ||
-                          `${selectedLearningCourse.chapter_count} published ${selectedLearningCourse.chapter_count === 1 ? 'chapter' : 'chapters'}`}</p>
-                      </div>
-                      <button type="button" onClick={() => setShowEnrollment(true)} className="shrink-0 rounded-lg bg-[#082f55] px-4 py-2.5 text-xs font-black text-white hover:bg-[#0b416f]">Start learning</button>
-                    </div>
-                    </> : guestCatalog && <div className="m-auto text-center text-sm text-slate-700">
-                      <p role="status">{guestCatalog.error || 'No courses have been published yet.'}</p>
-                      <button type="button" className="mt-3 rounded-lg bg-[#082f55] px-4 py-2 text-white"
-                        onClick={() => { setGuestCatalog(null); setPreviewAttempt(value => value + 1); }}>Retry</button>
-                    </div>}
-                  </div>
-                </section>
-              )}
+          <article className={`lesson-content min-w-0 flex-1 bg-white text-left text-black lg:overflow-y-auto ${activePackagePage ? 'published-lesson' : 'p-4 sm:p-6'} ${showEmptyLesson ? 'grid place-items-center' : ''}`} aria-label="Lesson content">
+            <div>
               {enrollment && activePackagePage && (
                 <section className="lesson-stage" ref={publishedPageRef}>
                   <div key={activePackagePage.id} className="lesson-paper" style={{ lineHeight: activePackagePage.published_line_spacing ?? activePackagePage.line_spacing ?? 1.5 }}>
