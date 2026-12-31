@@ -13,6 +13,16 @@ before(async () => {
 });
 after(async () => { await server?.close(); });
 
+test('sidebar hides outline numbering and preserves meaningful numbers', async () => {
+  const { sidebarLessonLabel } = await server.ssrLoadModule('/src/lib/publishedLessons.js');
+  for (const prefix of ['1.1 ', '1.22 ', '1.3. ', '2.4.1 – ', '3.2: ', '1) ', '2. ']) {
+    assert.equal(sidebarLessonLabel(prefix + 'Sketching wireframes'), 'Sketching wireframes');
+  }
+  for (const title of ['3D design', '2.5D graphics', 'HTML 5', '2024 projects', '1.22']) {
+    assert.equal(sidebarLessonLabel(title), title);
+  }
+});
+
 test('subject practice uses the assigned workspace and preserves the selected trade', async () => {
   const { exercisesOnPage } = await server.ssrLoadModule('/src/lib/learning.js');
   for (const editor of ['photopea', 'worksheet', 'wireframe', 'git', 'html']) {

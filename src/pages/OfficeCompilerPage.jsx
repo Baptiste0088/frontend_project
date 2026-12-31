@@ -477,7 +477,7 @@ function OfficeWorkspace({ initial, assignment, fileKey, saved, standaloneHint, 
       {recordingId && <button type="button" className="office-submit" disabled={status !== 'ready'} onClick={() => exportFile('record')}>Finish recording</button>}
       {!recordingId && !assignment && practice.id === 'document' && <button type="button" disabled={status === 'saving'}
         onClick={() => changeFile(marksExercise)}>Try student marks</button>}
-      {!recordingId && <PracticeAssistant assignment={assignment} editor={practice.app}
+      {!recordingId && <PracticeAssistant key={practice.id} assignment={assignment} editor={practice.app}
         tasks={helpTasks} detail={helpDetail} complete={practiceComplete && tasks.length > 0} disabled={status === 'saving'} />}
       {isMarks && <button className="office-submit" data-guide-control="check" type="button" disabled={status !== 'ready'}
         onClick={() => exportFile('submit')}>Submit for marking</button>}

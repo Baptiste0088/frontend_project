@@ -96,13 +96,13 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
   const hasStarted = source.trim().length > 0;
   const canAskAI = !assignment.preview && Boolean(nextMissing || runtimeError);
 
-  return <main className="min-h-screen bg-slate-950 p-0 text-left text-slate-100 sm:p-5">
+  return <main className="practice-runner min-h-screen bg-slate-950 p-0 text-left text-slate-100 sm:p-5">
     <div className="mx-auto max-w-[1600px]">
-      <div className="grid gap-0 sm:gap-4 lg:grid-cols-[minmax(220px,290px)_minmax(0,1fr)]">
-        <aside className="border-x-0 border-y border-slate-700 bg-slate-900 p-3 sm:rounded-xl sm:border sm:p-4" aria-label="Practice tasks">
+      <div className="grid grid-cols-1 gap-0 sm:gap-4 lg:grid-cols-[minmax(220px,290px)_minmax(0,1fr)]">
+        <aside className="min-w-0 border-x-0 border-y border-slate-700 bg-slate-900 p-3 sm:rounded-xl sm:border sm:p-4" aria-label="Practice tasks">
           <h2 className="font-bold">Practice tasks</h2><p className="my-2 text-sm text-slate-300">{assignment.label}</p>
           <ol className="space-y-2">{checks.map((check, index) => <li key={index} className={`flex gap-2 rounded-lg border p-2 text-sm leading-5 ${check.done ? 'border-emerald-800 bg-emerald-950/70 text-green-300' : 'border-red-900 bg-red-950/50 text-red-200'}`}>
-            <span className="font-black" aria-hidden="true">{check.done ? '✓' : '✕'}</span><span>{check.task}</span><span className="sr-only">{check.done ? 'Completed automatically' : 'Not completed'}</span>
+            <span className="font-black" aria-hidden="true">{check.done ? '✓' : '✕'}</span><span className="min-w-0 flex-1">{check.task}</span><span className="sr-only">{check.done ? 'Completed automatically' : 'Not completed'}</span>
           </li>)}</ol>
           <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${hasRun ? 'border-emerald-700 bg-emerald-950 text-emerald-200' : 'border-slate-700 bg-slate-950 text-slate-300'}`}>{message}</p>
           {runtimeError && <p role="alert" className="mt-3 rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-200">{runtimeError}</p>}
@@ -116,10 +116,10 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
           {saveError && <p role="alert" className="mt-3 text-sm text-red-300">{saveError}</p>}
         </aside>
 
-        <section className="grid min-h-[calc(100vh-7rem)] gap-0 sm:gap-4 xl:grid-cols-2">
+        <section className="grid min-w-0 grid-cols-1 min-h-[calc(100vh-7rem)] gap-0 sm:gap-4 xl:grid-cols-2">
           <div className="flex min-h-[520px] flex-col overflow-hidden border-x-0 border-y border-slate-700 bg-slate-900 sm:rounded-xl sm:border">
             <div className="flex items-center justify-between border-b border-slate-700 px-4 py-3 text-sm font-bold"><span>HTML editor</span><span className="text-xs font-normal text-slate-400">Edit index.html</span></div>
-            <textarea disabled={submitting} value={source} onChange={(event) => { aiRequest.current += 1; setAskingAI(false); setAiAnswer(null); setAiError(''); setRuntimeError(''); setSource(event.target.value); setHasRun(false); setMessage('Changes are ready. Run HTML to update the preview.'); }} onPaste={rejectInsertedContent} onDrop={rejectInsertedContent} onBeforeInput={(event) => { if (['insertFromPaste', 'insertFromDrop', 'insertFromYank'].includes(event.nativeEvent.inputType)) rejectInsertedContent(event); }} onKeyDown={(event) => { if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') || (event.shiftKey && event.key === 'Insert')) rejectInsertedContent(event); }} spellCheck="false" className="min-h-0 flex-1 resize-none bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none" aria-label="HTML editor" />
+            <textarea disabled={submitting} value={source} onChange={(event) => { setRuntimeError(''); setSource(event.target.value); setHasRun(false); setMessage('Changes are ready. Run HTML to update the preview.'); }} onPaste={rejectInsertedContent} onDrop={rejectInsertedContent} onBeforeInput={(event) => { if (['insertFromPaste', 'insertFromDrop', 'insertFromYank'].includes(event.nativeEvent.inputType)) rejectInsertedContent(event); }} onKeyDown={(event) => { if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') || (event.shiftKey && event.key === 'Insert')) rejectInsertedContent(event); }} spellCheck="false" className="min-h-0 flex-1 resize-none bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none" aria-label="HTML editor" />
           </div>
           <div className="flex min-h-[520px] flex-col overflow-hidden border-x-0 border-y border-slate-700 bg-white text-slate-900 sm:rounded-xl sm:border">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2 text-sm font-bold sm:px-4">
@@ -129,18 +129,18 @@ export default function HtmlPracticeRunner({ assignment, saved }) {
                 <button type="button" onClick={runHtml} disabled={submitting || !source.trim()} className="rounded-md bg-[#ffd700] px-3 py-2 text-xs font-black text-[#082f55] disabled:opacity-50">▶ Run code</button>
               </div>
             </div>
-            {aiAnswer && <section aria-live="polite" className="border-b border-violet-200 bg-violet-50 p-4 text-sm">
+            {aiAnswer && <section aria-live="polite" className="runner-assistance border-b border-violet-200 bg-violet-50 p-4 text-sm">
               <p className="text-xs font-black uppercase tracking-[0.14em] text-violet-700">AI guide</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="runner-assistance-grid mt-3 grid gap-3">
                 <div className="rounded-lg border border-red-200 bg-red-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-red-600">Error in your code</p><p className="mt-1 font-bold text-red-900">{aiAnswer.issue || aiAnswer.next_task || 'The current code does not meet the requirement.'}</p></div>
                 <div className="rounded-lg border border-cyan-200 bg-cyan-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-cyan-700">How to fix</p><p className="mt-1 font-bold text-cyan-950">{aiAnswer.fix || aiAnswer.answer}</p></div>
                 {aiAnswer.explanation && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-amber-700">Why this happens</p><p className="mt-1 text-amber-950">{aiAnswer.explanation}</p></div>}
                 {aiAnswer.example && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="text-xs font-black uppercase tracking-wider text-emerald-700">Small example</p><code className="mt-1 block whitespace-pre-wrap font-mono font-bold text-emerald-950">{aiAnswer.example}</code></div>}
               </div>
-              {aiAnswer.usage && <p className="mt-3 text-xs font-bold text-violet-700">AI requests today: {aiAnswer.usage.used}/{aiAnswer.usage.limit} · {aiAnswer.usage.remaining} remaining</p>}
+              {aiAnswer.usage && <p className="mt-3 text-xs font-bold text-violet-700">AI requests today: {aiAnswer.usage.used}/{aiAnswer.usage.limit} · {aiAnswer.usage.remaining} daily left · {aiAnswer.usage.extra_remaining ?? 0} extra left</p>}
             </section>}
-            {aiError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700"><span>{aiError}</span>{/daily ai help limit reached/i.test(aiError) && <a href="/pricing" className="rounded-md bg-violet-700 px-3 py-2 text-xs font-black text-white no-underline hover:bg-violet-600">Upgrade AI plan</a>}</div>}
-            {preview ? <iframe ref={iframe} title="HTML practice result" sandbox="allow-scripts allow-forms allow-modals" srcDoc={preview} className="min-h-0 flex-1 bg-white" /> : <div className="grid min-h-0 flex-1 place-items-center p-8 text-center text-slate-500"><div><p className="text-lg font-bold text-slate-700">Your result appears here</p><p className="mt-2 text-sm">Edit the HTML and choose Run HTML.</p></div></div>}
+            {aiError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700"><span>{aiError}</span>{/daily ai help limit reached/i.test(aiError) && <a href="/pricing" className="rounded-md bg-violet-700 px-3 py-2 text-xs font-black text-white no-underline hover:bg-violet-600">Buy extra requests or upgrade</a>}</div>}
+            {preview ? <iframe ref={iframe} title="HTML practice result" sandbox="allow-scripts allow-forms allow-modals" srcDoc={preview} className="min-h-0 min-w-0 w-full flex-1 bg-white" /> : <div className="grid min-h-0 flex-1 place-items-center p-8 text-center text-slate-500"><div><p className="text-lg font-bold text-slate-700">Your result appears here</p><p className="mt-2 text-sm">Edit the HTML and choose Run HTML.</p></div></div>}
           </div>
         </section>
       </div>

@@ -189,7 +189,7 @@ function LessonWorkspace({lesson,embedded,isNote,draftKey,go}) {
         </section>
         <div className="wl-review">
           <button type="button" data-lesson-control="Check my work" onClick={()=>setChecks({lesson,items:checkExercise(lesson,editor.current,name,zoom)})}>Check my work</button>
-          <PracticeAssistant editor="word" inspect={() => {
+          <PracticeAssistant key={lesson} editor="word" inspect={() => {
             const items = checkExercise(lesson, editor.current, name, zoom);
             setChecks({lesson, items});
             return items.map(([done, task]) => ({done, task}));

@@ -3,6 +3,10 @@ import EnrollmentGate from '../components/EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
 
 const formatRwf = new Intl.NumberFormat('en-RW');
+const isPack = plan => plan?.billing_interval === 'one_time';
+const confirmation = plan => isPack(plan)
+  ? `${plan.quantity} extra AI requests added. They stay available until used.`
+  : 'Your AI plan is active for one month.';
 
 async function request(path, options = {}) {
   const token = localStorage.getItem('gcaAuthToken');
@@ -21,6 +25,7 @@ async function request(path, options = {}) {
 
 export default function PricingPage() {
   const [plans, setPlans] = useState([]);
+  const [packs, setPacks] = useState([]);
   const [account, setAccount] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busyPlan, setBusyPlan] = useState('');
@@ -34,36 +39,54 @@ export default function PricingPage() {
 
   async function loadAccount() {
     if (!localStorage.getItem('gcaAuthToken')) return;
-    setAccount(await request('/api/ai-subscriptions/me'));
+    const current = await request('/api/ai-subscriptions/me');
+    setAccount(current);
+    return current;
   }
 
   useEffect(() => {
     const accountRequest = localStorage.getItem('gcaAuthToken') ? request('/api/ai-subscriptions/me') : Promise.resolve(null);
     Promise.all([request('/api/ai-subscriptions/plans'), accountRequest])
-      .then(([result, currentAccount]) => { setPlans(result.plans || []); setAccount(currentAccount); })
+      .then(([result, currentAccount]) => {
+        setPlans((result.plans || []).filter(plan => plan.code !== 'ai-max'));
+        setPacks(result.request_packs || []);
+        setAccount(currentAccount);
+      })
       .catch(loadError => setError(loadError.message))
       .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    if (!showPayment || !payment?.subscriptionId || !['processing', 'pending', 'unknown'].includes(payment.status)) return undefined;
-    const timer = setInterval(async () => {
+    const pending = payment || (account?.pending_pack && {
+      subscriptionId: account.pending_pack.id, status: account.pending_pack.payment_status, pack: true,
+    });
+    if (!pending?.subscriptionId || !['processing', 'pending', 'unknown'].includes(pending.status)) return undefined;
+    let cancelled = false;
+    let timer;
+    async function poll() {
       try {
-        const result = await request('/api/ai-subscriptions/payments/' + payment.subscriptionId);
+        const result = await request('/api/ai-subscriptions/' + (pending.pack ? 'packs/' : 'payments/') + pending.subscriptionId);
+        if (cancelled) return;
         const next = result.subscription;
-        setPayment(current => ({ ...current, status: next.payment_status, message: next.payment_message || '' }));
+        setPayment(current => current && { ...current, status: next.payment_status, message: next.payment_message || '' });
         if (next.payment_status === 'paid' || next.status === 'active') {
-          setMessage('Payment confirmed. Your AI plan is active for one month.');
+          setError('');
+          setMessage('Payment confirmed. ' + confirmation(next));
           await loadAccount();
+          return;
         } else if (next.payment_status === 'failed') {
           setError(next.payment_message || 'The Mobile Money payment failed. Check the number and try again.');
+          await loadAccount();
+          return;
         }
-      } catch (requestError) { setError(requestError.message); }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [payment?.status, payment?.subscriptionId, showPayment]);
+      } catch (requestError) { if (!cancelled) setError(requestError.message); }
+      if (!cancelled) timer = setTimeout(poll, 5000);
+    }
+    timer = setTimeout(poll, payment ? 5000 : 1000);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [payment, account?.pending_pack]);
 
-  async function choosePlan(plan) {
+  async function choosePlan(plan, current = account) {
     setMessage('');
     setError('');
     if (!localStorage.getItem('gcaAuthToken')) {
@@ -71,18 +94,26 @@ export default function PricingPage() {
       setShowLogin(true);
       return;
     }
-    let storedPhone = account?.payment_phone || account?.phone_number || '';
+    if (isPack(plan) && current?.pending_pack && current.pending_pack.quantity !== plan.quantity) {
+      setError(`Finish the pending payment for ${current.pending_pack.quantity} extra requests first.`);
+      return;
+    }
+    const pending = isPack(plan) ? current?.pending_pack :
+      current?.pending_plan_id === plan.id && current?.payment_reference ?
+        { ...current, id: current.pending_subscription_id } : null;
+    let storedPhone = pending?.payment_phone || current?.phone_number || '';
     if (!storedPhone) {
       try { storedPhone = JSON.parse(localStorage.getItem('gcaUser') || 'null')?.phone_number || ''; }
       catch { storedPhone = ''; }
     }
     setSelectedPlan(plan);
     setMobilephone(storedPhone);
-    setPayment(account?.pending_plan_id === plan.id && account?.payment_reference ? {
-      subscriptionId: account.pending_subscription_id,
-      status: account.payment_status,
+    setPayment(pending ? {
+      subscriptionId: pending.id,
+      pack: isPack(plan),
+      status: pending.payment_status,
       total: Math.ceil(plan.price_rwf * 1.03),
-      message: account.payment_message || '',
+      message: pending.payment_message || '',
     } : null);
     setShowPayment(true);
   }
@@ -96,12 +127,15 @@ export default function PricingPage() {
       const result = await request('/api/ai-subscriptions/checkout', {
         method: 'POST', body: JSON.stringify({ plan_id: selectedPlan.id, mobilephone }),
       });
-      setMessage(result.message);
+      const status = result.subscription.payment_status || 'pending';
+      if (status === 'failed') setError(result.subscription.payment_message || 'Payment failed. Please try again.');
+      else setMessage(status === 'paid' ? confirmation(selectedPlan) : result.message);
       setPayment({
         subscriptionId: result.subscription.id,
-        status: result.subscription.payment_status || 'pending',
+        pack: isPack(selectedPlan),
+        status,
         total: result.collection_total_rwf || Math.ceil(selectedPlan.price_rwf * 1.03),
-        message: '',
+        message: result.subscription.payment_message || '',
       });
       await loadAccount();
     } catch (requestError) {
@@ -113,8 +147,8 @@ export default function PricingPage() {
 
   async function afterLogin() {
     setShowLogin(false);
-    await loadAccount().catch(() => {});
-    if (selectedPlan) await choosePlan(selectedPlan);
+    const current = await loadAccount().catch(() => null);
+    if (selectedPlan) await choosePlan(selectedPlan, current);
   }
 
   return <main className="min-h-screen bg-[#f4f8fb] text-left text-slate-900">
@@ -124,10 +158,31 @@ export default function PricingPage() {
     </header>
 
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
-      <div className="mb-8"><p className="text-xs font-black uppercase tracking-[0.16em] text-[#0b71b9]">Monthly plans</p><h1 className="mt-1 text-2xl font-black text-[#082f55] sm:text-3xl">AI assistance pricing</h1></div>
+      <h1 className="mb-6 text-2xl font-black text-[#082f55] sm:text-3xl">AI assistance pricing</h1>
       {message && <p role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 font-bold text-emerald-800">{message}</p>}
       {error && <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 font-bold text-red-700">{error}</p>}
-      {loading ? <p className="py-16 text-center font-bold text-slate-500">Loading plans…</p> : <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+      {packs.length > 0 && <section className="mb-9" aria-labelledby="pack-heading">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="pack-heading" className="text-xl font-black text-[#082f55]">One-time request packs</h2>
+          {account && <p className="text-sm font-bold text-[#155739]">{account.remaining_today} daily requests left · {account.extra_remaining ?? 0} extra requests left</p>}
+        </div>
+        <p className="mt-2 text-sm leading-6 text-slate-600">Extra requests never expire. You use them only after your daily allowance runs out.</p>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {packs.map(pack => {
+            const pending = account?.pending_pack?.quantity === pack.quantity;
+            return <article key={pack.id} className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm sm:p-6">
+              <h3 className="text-lg font-bold text-[#0b71b9]">{pack.name}</h3>
+              <p className="mt-2 text-2xl font-black text-[#082f55]">{formatRwf.format(pack.price_rwf)} RWF</p>
+              <p className="mt-1 text-sm text-slate-500">{formatRwf.format(Math.ceil(pack.price_rwf * 1.03))} RWF including the 3% fee</p>
+              <button type="button" disabled={!!busyPlan || (!!account?.pending_pack && !pending)} onClick={() => choosePlan(pack)} className="mt-4 w-full rounded-xl bg-[#0b71b9] px-5 py-3 text-sm font-bold text-white hover:bg-[#082f55] disabled:opacity-50">
+                {pending ? 'Check payment' : `Buy ${pack.quantity} extra requests`}
+              </button>
+            </article>;
+          })}
+        </div>
+      </section>}
+      {!loading && <h2 className="mb-5 text-xl font-black text-[#082f55]">Monthly plans</h2>}
+      {loading ? <p className="py-16 text-center font-bold text-slate-500">Loading plans…</p> : <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {plans.map((plan, index) => {
           const current = account?.plan_id === plan.id;
           const pending = account?.pending_plan_id === plan.id;
@@ -146,10 +201,10 @@ export default function PricingPage() {
     {showLogin && <EnrollmentGate initialMode="login" onEnrolled={afterLogin} onClose={() => { setShowLogin(false); setSelectedPlan(null); }} />}
     {showPayment && selectedPlan && <div className="fixed inset-0 z-[300] grid place-items-center overflow-y-auto bg-slate-950/70 p-4" role="dialog" aria-modal="true" aria-labelledby="payment-title">
       <section className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
-        <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-[0.16em] text-[#0b71b9]">Mobile Money payment</p><h2 id="payment-title" className="mt-1 text-2xl font-black text-[#082f55]">Buy {selectedPlan.name}</h2></div><button type="button" onClick={() => { setShowPayment(false); setPayment(null); setSelectedPlan(null); setError(''); }} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-xl font-black text-slate-600">×</button></div>
-        <div className="my-5 grid grid-cols-3 gap-2 rounded-2xl bg-sky-50 p-4 text-center text-sm"><div><span className="block text-slate-500">Plan</span><strong>{formatRwf.format(selectedPlan.price_rwf)} RWF</strong></div><div><span className="block text-slate-500">Fee</span><strong>{formatRwf.format(Math.ceil(selectedPlan.price_rwf * .03))} RWF</strong></div><div><span className="block text-slate-500">You approve</span><strong className="text-[#0b71b9]">{formatRwf.format(payment?.total || Math.ceil(selectedPlan.price_rwf * 1.03))} RWF</strong></div></div>
+        <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-[0.16em] text-[#0b71b9]">Mobile Money payment</p><h2 id="payment-title" className="mt-1 text-2xl font-black text-[#082f55]">Buy {selectedPlan.name}</h2></div><button type="button" aria-label="Close payment" disabled={!!busyPlan} onClick={() => { setShowPayment(false); setPayment(null); setSelectedPlan(null); setError(''); }} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-xl font-black text-slate-600">×</button></div>
+        <div className="my-5 grid grid-cols-3 gap-2 rounded-2xl bg-sky-50 p-3 text-center text-xs sm:text-sm"><div><span className="block text-slate-500">{isPack(selectedPlan) ? 'Pack' : 'Plan'}</span><strong>{formatRwf.format(selectedPlan.price_rwf)} RWF</strong></div><div><span className="block text-slate-500">Fee</span><strong>{formatRwf.format(Math.ceil(selectedPlan.price_rwf * .03))} RWF</strong></div><div><span className="block text-slate-500">You approve</span><strong className="text-[#0b71b9]">{formatRwf.format(payment?.total || Math.ceil(selectedPlan.price_rwf * 1.03))} RWF</strong></div></div>
         {error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700">{error}</p>}
-        {payment && ['processing', 'pending', 'unknown'].includes(payment.status) ? <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center"><span className="mx-auto mb-3 block h-9 w-9 animate-spin rounded-full border-4 border-amber-200 border-t-amber-600" /><p className="font-black text-amber-900">Approve the request on your phone</p><p className="mt-2 text-sm text-amber-800">Waiting for IVARA Mobile Money confirmation. This page checks automatically.</p>{payment.message && <p className="mt-2 text-xs text-amber-700">{payment.message}</p>}</div> : payment?.status === 'paid' ? <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center"><p className="text-3xl">✓</p><p className="font-black text-emerald-800">Payment confirmed</p><p className="mt-1 text-sm text-emerald-700">Your plan is active for one month.</p></div> : <form onSubmit={startPayment}><label className="block text-sm font-black text-slate-700">Mobile Money number<input autoFocus inputMode="tel" autoComplete="tel" value={mobilephone} onChange={event => setMobilephone(event.target.value)} placeholder="0788 123 456" required className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none focus:border-[#0b71b9] focus:ring-4 focus:ring-sky-100" /></label><p className="mt-3 text-xs leading-5 text-slate-500">IVARA sends an approval request to this Rwanda Mobile Money number. You pay the plan price plus the 3% collection fee shown above.</p><button disabled={busyPlan === selectedPlan.id} className="mt-5 w-full rounded-xl bg-[#0b71b9] px-5 py-3.5 font-black text-white disabled:opacity-50">{busyPlan === selectedPlan.id ? 'Sending request…' : `Pay ${formatRwf.format(Math.ceil(selectedPlan.price_rwf * 1.03))} RWF`}</button></form>}
+        {payment && ['processing', 'pending', 'unknown'].includes(payment.status) ? <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center"><span className="mx-auto mb-3 block h-9 w-9 animate-spin rounded-full border-4 border-amber-200 border-t-amber-600" /><p className="font-black text-amber-900">Approve the request on your phone</p><p className="mt-2 text-sm text-amber-800">Waiting for IVARA Mobile Money confirmation. This page checks automatically.</p>{payment.message && <p className="mt-2 text-xs text-amber-700">{payment.message}</p>}</div> : payment?.status === 'paid' ? <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center"><p className="text-3xl">✓</p><p className="font-black text-emerald-800">Payment confirmed</p><p className="mt-1 text-sm text-emerald-700">{confirmation(selectedPlan)}</p></div> : <form onSubmit={startPayment}><label className="block text-sm font-black text-slate-700">Mobile Money number<input autoFocus inputMode="tel" autoComplete="tel" value={mobilephone} onChange={event => setMobilephone(event.target.value)} placeholder="0788 123 456" required className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none focus:border-[#0b71b9] focus:ring-4 focus:ring-sky-100" /></label><p className="mt-3 text-xs leading-5 text-slate-500">IVARA sends an approval request to this Rwanda Mobile Money number. You pay the listed price plus the 3% collection fee shown above.</p><button disabled={busyPlan === selectedPlan.id} className="mt-5 w-full rounded-xl bg-[#0b71b9] px-5 py-3.5 font-black text-white disabled:opacity-50">{busyPlan === selectedPlan.id ? 'Sending request…' : `Pay ${formatRwf.format(Math.ceil(selectedPlan.price_rwf * 1.03))} RWF`}</button></form>}
       </section>
     </div>}
   </main>;

@@ -1,10 +1,9 @@
-import { useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import { requestPracticeHelp } from '../lib/learning';
 import './practice-assistant.css';
 
 export default function PracticeAssistant({ assignment, editor, tasks, detail = '', disabled, complete, inspect }) {
-  const dialog = useRef(null);
+  const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -13,8 +12,7 @@ export default function PracticeAssistant({ assignment, editor, tasks, detail = 
   async function ask() {
     if (busy) return;
     setError('');
-    setAnswer(null);
-    dialog.current.showModal();
+    setOpen(true);
     if (!localStorage.getItem('gcaAuthToken')) {
       setError('Sign in to use AI assistance.');
       return;
@@ -41,15 +39,15 @@ export default function PracticeAssistant({ assignment, editor, tasks, detail = 
   }
 
   return <>
-    <button type="button" className="practice-assist" onClick={ask} disabled={disabled || busy}>
+    <button type="button" className="practice-assist" aria-expanded={open} onClick={ask} disabled={disabled || busy}>
       {busy ? 'AI checking…' : '✦ AI assistance'}
     </button>
-    {createPortal(<dialog className="practice-help-dialog" ref={dialog} aria-label="AI assistance">
-      <header><strong>AI assistance</strong><button type="button" aria-label="Close AI assistance" onClick={() => dialog.current.close()}>×</button></header>
+    {open && <section className="practice-help-panel" aria-label="AI assistance">
+      <header><strong>AI assistance</strong><button type="button" aria-label="Close AI assistance" onClick={() => setOpen(false)}>×</button></header>
       <div aria-live="polite">
         {busy && <p>Checking what’s missing…</p>}
         {error && <p role="alert">{error}
-          {/daily.*limit/i.test(error) && <a href="/pricing" target="_blank" rel="noreferrer">Upgrade plan ↗</a>}
+          {/daily.*limit/i.test(error) && <a href="/pricing" target="_blank" rel="noreferrer">Buy extra requests or upgrade ↗</a>}
           {error.startsWith('Sign in') && <a href="/" target="_blank" rel="noreferrer">Sign in ↗</a>}
         </p>}
         {answer && <>
@@ -57,9 +55,9 @@ export default function PracticeAssistant({ assignment, editor, tasks, detail = 
           <section><b>Next action</b><p>{answer.fix || answer.answer}</p></section>
           {answer.explanation && <p>{answer.explanation}</p>}
           {answer.example && <p><b>Example</b> {answer.example}</p>}
-          {answer.usage && <small>{answer.usage.remaining} of {answer.usage.limit} AI requests left today</small>}
+          {answer.usage && <small>{answer.usage.remaining} of {answer.usage.limit} daily requests left · {answer.usage.extra_remaining ?? 0} extra left</small>}
         </>}
       </div>
-    </dialog>, document.body)}
+    </section>}
   </>;
 }

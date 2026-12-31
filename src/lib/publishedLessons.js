@@ -11,6 +11,11 @@ export function getTradeLanguages(tradeId, signal) {
   return getList(`/api/trades/${encodeURIComponent(tradeId)}/languages`, 'languages', signal);
 }
 
+export function sidebarLessonLabel(title) {
+  // Strip outline numbers only when a readable title follows.
+  return title.replace(/^\s*(?:\d+(?:\.\d+)+[.)]?|\d+[.)])(?:\s*[:–—-]\s*|\s+)(?=\S)/u, '');
+}
+
 function compareChapterCreation(a, b) {
   if (a.created_at === b.created_at) return 0;
   if (!a.created_at) return b.created_at ? 1 : 0;

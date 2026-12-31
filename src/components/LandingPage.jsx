@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
-import { getTradeLanguages, lessonHeadingSelector, loadPublishedLanguage } from '../lib/publishedLessons';
+import { getTradeLanguages, lessonHeadingSelector, loadPublishedLanguage, sidebarLessonLabel } from '../lib/publishedLessons';
 import { exercisesOnPage, practiceLink, previewKey } from '../lib/learning';
 import { CurriculumFilters } from './LearningScope';
 import { useAdminPreview, usePracticeProgress } from '../lib/learningScope';
@@ -1062,7 +1062,7 @@ export default function LandingPage() {
                       className={`flex min-h-11 w-full items-baseline gap-2 px-3 py-2 text-left font-bold transition disabled:pointer-events-none md:min-h-9 ${darkMode ? 'text-white hover:bg-slate-800' : 'text-[#082f55] hover:bg-slate-100'}`}
                       aria-expanded={hasHeadings ? expanded : undefined}
                     >
-                      <span className="min-w-0 flex-1 wrap-anywhere">{chapter.name}</span>
+                      <span className="min-w-0 flex-1 wrap-anywhere">{sidebarLessonLabel(chapter.name)}</span>
                       {completed && (
                         <svg className="shrink-0 self-center" width="18" height="18" viewBox="0 0 20 20" role="img" aria-label="Chapter completed">
                           <title>Chapter completed</title>
@@ -1078,7 +1078,7 @@ export default function LandingPage() {
                           aria-current={selectedPackagePage === page.id && heading.index === (pageSelection.headingIndex ?? page.headings[0].index) ? 'location' : undefined}
                           className={`flex w-full items-baseline gap-2 border-t py-2.5 pr-4 text-left ${heading.tag === 'h3' ? 'pl-10' : 'pl-6'} ${darkMode ? 'border-slate-800 text-slate-300 hover:bg-slate-800' : 'border-slate-100 text-slate-700 hover:bg-slate-100'}`}>
                           <span className="shrink-0" aria-hidden="true">›</span>
-                          <span className="min-w-0 wrap-anywhere">{heading.text}</span>
+                          <span className="min-w-0 wrap-anywhere">{sidebarLessonLabel(heading.text)}</span>
                         </button>
                       )))}
                     </div>}
