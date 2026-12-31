@@ -168,10 +168,8 @@ export default function PricingPage() {
     </header>
 
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="mb-6 text-2xl font-black text-[#082f55] sm:text-3xl">AI assistance pricing</h1>
       {message && <p role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 font-bold text-emerald-800">{message}</p>}
       {error && <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 font-bold text-red-700">{error}</p>}
-      {account && <p className="mb-4 text-sm font-bold text-[#155739]">{account.remaining_today} daily requests left · {account.extra_remaining ?? 0} extra requests left</p>}
       {loading ? <p className="py-16 text-center font-bold text-slate-500">Loading plans…</p> : <>
         <div className="mb-2 flex items-center justify-between gap-3 min-[1024px]:hidden">
           <span className="text-sm text-slate-600">Compare options</span>
