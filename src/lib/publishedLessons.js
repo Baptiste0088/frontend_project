@@ -11,6 +11,10 @@ export function getTradeLanguages(tradeId, signal) {
   return getList(`/api/trades/${encodeURIComponent(tradeId)}/languages`, 'languages', signal);
 }
 
+export function getCoursePreviews(signal) {
+  return getList('/api/curriculum/preview', 'languages', signal);
+}
+
 export function sidebarLessonLabel(title) {
   // Strip outline numbers only when a readable title follows.
   return title.replace(/^\s*(?:\d+(?:\.\d+)+[.)]?|\d+[.)])(?:\s*[:–—-]\s*|\s+)(?=\S)/u, '');

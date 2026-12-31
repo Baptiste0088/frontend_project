@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import logo from '../assets/logo.jpeg';
+import AcademyLoader from './AcademyLoader';
 import { API_BASE_URL } from '../lib/api';
 import GoogleLearnerButton from './GoogleLearnerButton';
 
@@ -247,6 +248,11 @@ export default function EnrollmentGate({ initialName = '', initialMode = 'choose
     if (step === 6) return <label className="grid gap-2 text-sm font-bold text-slate-700">Enter your {identifierName}<input autoFocus type={isNonStudent ? 'tel' : 'text'} className={`${inputClass} ${isNonStudent ? '' : 'uppercase'}`} value={form.student_id_number} onChange={(event) => setForm((current) => ({ ...current, student_id_number: isNonStudent ? event.target.value : event.target.value.toUpperCase() }))} placeholder={`Enter ${identifierName}`} /><span className="text-xs font-normal text-slate-500">{googleTicket ? 'This number identifies your enrollment.' : 'You will use this number to log in.'}</span></label>;
     return <label className="grid gap-2 text-sm font-bold text-slate-700">Enter your {identifierName} again<input autoFocus type={isNonStudent ? 'tel' : 'password'} className={inputClass} value={form.student_id_confirmation} onChange={(event) => setForm((current) => ({ ...current, student_id_confirmation: isNonStudent ? event.target.value : event.target.value.toUpperCase() }))} placeholder="Enter the same number again" /><span className="text-xs font-normal text-slate-500">This confirms your login number.</span></label>;
   };
+
+  if (submitting) {
+    const message = mode === 'enroll' ? 'Enrolling…' : loginStep === 0 ? 'Checking your account…' : 'Signing in…';
+    return <AcademyLoader>{message}</AcademyLoader>;
+  }
 
   return (
     <main className="fixed inset-0 z-50 overflow-y-auto bg-[#082f55]/65 px-4 py-8 text-left text-slate-900 backdrop-blur-sm sm:px-6">

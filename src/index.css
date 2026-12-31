@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@keyframes pricing-sweep {
+@keyframes academy-sweep {
   from { transform: translateX(0); }
   to { transform: translateX(100%); }
 }

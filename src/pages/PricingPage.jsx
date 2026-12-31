@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import EnrollmentGate from '../components/EnrollmentGate';
-import pricingLogo from '../assets/pricing-logo.webp';
+import AcademyLoader from '../components/AcademyLoader';
 import { API_BASE_URL } from '../lib/api';
 
 const formatRwf = new Intl.NumberFormat('en-RW');
@@ -169,17 +169,7 @@ export default function PricingPage() {
     }
   }
 
-  if (loading) return (
-    <main className="grid min-h-dvh place-items-center bg-white px-6">
-      <div role="status" className="flex flex-col items-center gap-4">
-        <img src={pricingLogo} alt="Global Coding Academy" width="180" height="180" />
-        <div aria-hidden="true" className="h-1 w-[180px] overflow-hidden rounded-full bg-sky-100">
-          <div className="h-full w-1/2 rounded-full bg-linear-to-r from-[#082f55] to-sky-500 motion-safe:animate-[pricing-sweep_1.1s_ease-in-out_infinite_alternate]" />
-        </div>
-        <span className="text-sm font-semibold text-[#082f55]">Loading plans…</span>
-      </div>
-    </main>
-  );
+  if (loading) return <AcademyLoader>Loading plans…</AcademyLoader>;
 
   return <main className="min-h-screen bg-[#f4f8fb] text-left text-slate-900">
     <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 sm:px-8">

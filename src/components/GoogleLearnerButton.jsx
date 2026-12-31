@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import AcademyLoader from './AcademyLoader';
 
 let googleLibrary;
 function loadGoogleIdentity() {
@@ -78,7 +79,7 @@ export default function GoogleLearnerButton({ mode, request, onAuthenticated }) 
   return (
     <div className={enabled || error ? 'mx-auto mt-5 grid w-full max-w-md justify-items-center gap-2' : 'hidden'}>
       <div ref={container} hidden={Boolean(error) || busy} />
-      {busy && <p role="status" className="text-sm text-slate-600">Signing in with Google…</p>}
+      {busy && <AcademyLoader>Signing in with Google…</AcademyLoader>}
       {error && <div className="text-center text-sm text-slate-700">
         <p role="alert">{error}</p>
         <button type="button" className="mt-1 font-bold text-blue-700" onClick={() => {

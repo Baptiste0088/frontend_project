@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import logo from '../assets/logo.jpeg';
 import EnrollmentGate from './EnrollmentGate';
+import AcademyLoader from './AcademyLoader';
+import { guestCourses, orderLearnerCourses } from '../lib/coursePreview';
 import { API_BASE_URL } from '../lib/api';
-import { getTradeLanguages, lessonHeadingSelector, loadPublishedLanguage, sidebarLessonLabel } from '../lib/publishedLessons';
+import { getCoursePreviews, getTradeLanguages, lessonHeadingSelector, loadPublishedLanguage, sidebarLessonLabel } from '../lib/publishedLessons';
 import { exercisesOnPage, practiceLink, previewKey } from '../lib/learning';
 import { CurriculumFilters } from './LearningScope';
 import { useAdminPreview, usePracticeProgress } from '../lib/learningScope';
@@ -88,102 +90,6 @@ const rtqfCurriculum = {
     ],
   },
 };
-
-const ictLearningPaths = [
-  {
-    id: 'word',
-    category: 'office',
-    name: 'Microsoft Word',
-    badge: 'W',
-    color: 'bg-blue-700',
-    focus: 'Create clean, professional documents.',
-    topics: ['Type and format documents', 'Use tables, pictures, and page layouts', 'Create a CV, letter, and report'],
-    practice: 'Prepare a professional job application with a cover letter and CV.',
-  },
-  {
-    id: 'excel',
-    category: 'office',
-    name: 'Microsoft Excel',
-    badge: 'X',
-    color: 'bg-emerald-700',
-    focus: 'Organize information and calculate results.',
-    topics: ['Enter and format spreadsheet data', 'Use formulas, totals, and functions', 'Build useful charts and reports'],
-    practice: 'Build a monthly budget that calculates totals and displays a chart.',
-  },
-  {
-    id: 'powerpoint',
-    category: 'office',
-    name: 'Microsoft PowerPoint',
-    badge: 'P',
-    color: 'bg-orange-600',
-    focus: 'Present ideas clearly and confidently.',
-    topics: ['Design clear presentation slides', 'Add images, charts, and transitions', 'Prepare and deliver a presentation'],
-    practice: 'Design and present a five-slide business or school project.',
-  },
-  {
-    id: 'web',
-    category: 'coding',
-    name: 'HTML & CSS',
-    badge: '</>',
-    color: 'bg-cyan-700',
-    focus: 'Build and style useful web pages.',
-    topics: ['Create pages with semantic HTML', 'Style layouts with CSS', 'Make pages work on phones and computers'],
-    practice: 'Build a responsive personal portfolio website.',
-  },
-  {
-    id: 'javascript',
-    category: 'coding',
-    name: 'JavaScript',
-    badge: 'JS',
-    color: 'bg-amber-500',
-    focus: 'Add logic and interaction to websites.',
-    topics: ['Use variables, conditions, and functions', 'Handle buttons, forms, and events', 'Build interactive browser projects'],
-    practice: 'Create and test an interactive quiz application.',
-  },
-  {
-    id: 'react',
-    category: 'coding',
-    name: 'React',
-    badge: 'R',
-    color: 'bg-sky-600',
-    focus: 'Build modern interactive web applications.',
-    topics: ['Create reusable React components', 'Manage data with props and state', 'Build responsive application interfaces'],
-    practice: 'Build an interactive learner dashboard with reusable components.',
-  },
-  {
-    id: 'python',
-    category: 'coding',
-    name: 'Python',
-    badge: 'Py',
-    color: 'bg-indigo-700',
-    focus: 'Learn programming and automation clearly.',
-    topics: ['Write programs with input and output', 'Use conditions, loops, and functions', 'Solve practical problems with code'],
-    practice: 'Build a marks and attendance calculator.',
-  },
-  {
-    id: 'c',
-    category: 'coding',
-    name: 'C Programming',
-    badge: 'C',
-    color: 'bg-slate-700',
-    focus: 'Understand core programming concepts.',
-    topics: ['Compile and run C programs', 'Work with variables and user input', 'Organize solutions with functions'],
-    practice: 'Create a small command-line management program.',
-  },
-];
-
-function orderLearnerCourses(languages) {
-  const officeCourses = ictLearningPaths.filter(course => course.category === 'office');
-  const officeGroups = officeCourses.map(() => []);
-  const otherCourses = [];
-  for (const language of languages) {
-    const key = language.name.toLowerCase().replace(/\s+/g, '').replace(/^(microsoft|ms)/, '');
-    const index = officeCourses.findIndex(course => course.id === key);
-    if (index === -1) otherCourses.push(language);
-    else officeGroups[index].push({ ...language, name: officeCourses[index].name });
-  }
-  return [...officeGroups.flat(), ...otherCourses];
-}
 
 function curriculumTradeKey(enrollment) {
   const value = `${enrollment?.trade_code || ''} ${enrollment?.trade_name || ''}`.toLowerCase();
@@ -544,8 +450,12 @@ export default function LandingPage() {
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [showMobileLanguageSidebar, setShowMobileLanguageSidebar] = useState(false);
   const [showMobileProgress, setShowMobileProgress] = useState(false);
-  const [selectedLearningPath, setSelectedLearningPath] = useState('word');
+  const [selectedLearningPath, setSelectedLearningPath] = useState('');
+  const [guestCatalog, setGuestCatalog] = useState(null);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  const [loadingChaptersFor, setLoadingChaptersFor] = useState('');
   const [catalog, setCatalog] = useState(null);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const learningPaths = enrollmentLearningPaths(enrollment);
   const [selectedEnrollmentPath, setSelectedEnrollmentPath] = useState(() =>
     learningPathKey(preferredLearningPath(learningPaths, new URLSearchParams(location.search).get('trade'))));
@@ -578,8 +488,9 @@ export default function LandingPage() {
   const matchingCurriculumLanguages = rtqfCurriculum[rtqfLevel].languages.filter((language) => curriculumTrade === 'ALL' || language.trades.includes(curriculumTrade));
   const curriculumLanguages = matchingCurriculumLanguages.length ? matchingCurriculumLanguages : rtqfCurriculum[rtqfLevel].languages;
   const selectedCurriculumLanguage = curriculumLanguages.find((language) => language.name === curriculumLanguage) || curriculumLanguages[0];
-  const selectedLearningCourse = ictLearningPaths.find((course) => course.id === selectedLearningPath) || ictLearningPaths[0];
-  const enrollmentLabel = selectedLearningCourse.category === 'coding' ? 'Enroll in Coding' : 'Enroll in ICT';
+  const courses = guestCatalog?.courses || [];
+  const selectedLearningCourse = courses.find(course => course.id === selectedLearningPath) || courses[0];
+  const enrollmentLabel = !selectedLearningCourse ? 'Enroll' : selectedLearningCourse.category === 'coding' ? 'Enroll in Coding' : 'Enroll in ICT';
   const activeLevel = levels.find((level) => level.id === selectedLesson.levelId) || levels[0];
   const activeConcept = activeLevel.concepts[selectedLesson.index];
   const activeStep = activeLevel.steps[selectedLesson.index];
@@ -622,6 +533,23 @@ export default function LandingPage() {
       : null;
     (heading || stage).scrollIntoView({ block: 'start' });
   }, [pageSelection]);
+
+  useEffect(() => {
+    if (hasLearningAccess) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+      setGuestCatalog({ error: 'Courses took too long to load.' });
+    }, 15000);
+    getCoursePreviews(controller.signal)
+      .then(items => {
+        if (!controller.signal.aborted) setGuestCatalog({ courses: guestCourses(items) });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setGuestCatalog({ error: 'Unable to load courses. Please try again.' });
+      }).finally(() => clearTimeout(timer));
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [hasLearningAccess, previewAttempt]);
 
   useEffect(() => {
     if (hasLearningAccess) return;
@@ -699,17 +627,31 @@ export default function LandingPage() {
     if (!activeTradeId || !readyToResume) return;
     const controller = new AbortController();
     const { signal } = controller;
+    function showCatalogError(message) {
+      setCatalog({ tradeId: activeTradeId, languages: [], chapters: {}, pages: {}, error: message });
+    }
+    const timer = setTimeout(() => {
+      controller.abort();
+      showCatalogError('Your lessons took too long to load.');
+    }, 60000);
     getTradeLanguages(activeTradeId, signal)
       .then(async items => {
+        if (signal.aborted) return;
+        setLoadingChaptersFor(activeTradeId);
         const languages = orderLearnerCourses(items);
         const groups = await Promise.all(languages.map(language => loadPublishedLanguage(language, signal)));
         if (!signal.aborted) openCatalog({ tradeId: activeTradeId, languages,
           chapters: Object.fromEntries(groups.map(group => [group.languageId, group.chapters])),
           pages: Object.fromEntries(groups.flatMap(group => group.pageEntries)) });
       })
-      .catch(error => { if (!signal.aborted) setCatalog({ tradeId: activeTradeId, error: error.message }); });
-    return () => controller.abort();
-  }, [activeTradeId, owner, readyToResume]);
+      .catch(() => {
+        if (!signal.aborted) {
+          controller.abort();
+          showCatalogError('Unable to load your lessons.');
+        }
+      }).finally(() => clearTimeout(timer));
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [activeTradeId, owner, readyToResume, catalogAttempt]);
 
   const _selectLevel = (levelId) => {
     if (!enrollment) { setShowEnrollment(true); return; }
@@ -881,6 +823,13 @@ export default function LandingPage() {
     setShowEnrollment(false);
   }
 
+  if (packageLoading) {
+    return <AcademyLoader>{loadingChaptersFor === activeTradeId ? 'Loading chapters…' : 'Loading languages…'}</AcademyLoader>;
+  }
+  if (!enrollment && !showEnrollment && !guestCatalog) {
+    return <AcademyLoader>Loading languages…</AcademyLoader>;
+  }
+
   return (
     <div className={`w-full text-xs ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900'}`}>
       {showEnrollment && !enrollment && (
@@ -959,7 +908,7 @@ export default function LandingPage() {
                 <button type="button" onClick={() => setShowMobileProgress(current => !current)} className="mobile-progress-control" aria-expanded={showMobileProgress} aria-label={`${selectedLanguageName || 'Language'} progress ${displayedProgress === null ? 'not available' : displayedProgress + '%'}`}><span aria-hidden="true">◔</span><strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong></button>
                 {showMobileProgress && <div className="mobile-progress-popover" role="status"><strong>{selectedLanguageName ? `${selectedLanguageName} progress` : 'Language progress'}</strong>
                   {progressState?.error ? <small role="alert">{progressState.error}</small>
-                    : <span>{progressCounts ?? (packageLoading ? 'Progress is loading…' : 'Choose a language')}</span>}
+                    : <span>{progressCounts ?? 'Choose a language'}</span>}
                   <span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span>
                 </div>}
               </div>}
@@ -1005,7 +954,6 @@ export default function LandingPage() {
           {isAdmin && <CurriculumFilters preview={preview} />}
           {enrollment && <div className="mt-2 hidden min-w-0 border-t border-slate-200 pt-2 lg:block">
             <div role="group" aria-label="Choose a language" className="language-row flex min-w-0 items-center gap-2 overflow-x-auto">
-              {packageLoading && <span className="px-2 text-[11px] text-slate-500">Loading…</span>}
               {packageLanguages.map((language) => {
                 const selected = selectedPackageLanguage === language.id;
                 return <button type="button" key={language.id || language.name} onClick={() => selectStudentLanguage(language.id)} aria-pressed={selected} className={`flex shrink-0 items-center gap-1.5 px-2 py-1 text-[11px] font-bold transition ${selected ? 'border-b-2 border-[#ffd700] text-[#082f55]' : 'text-slate-500 hover:text-blue-800'}`}>
@@ -1023,8 +971,7 @@ export default function LandingPage() {
           {enrollment && <aside id="language-sidebar" className={`language-sidebar fixed inset-y-0 right-0 z-50 flex h-full w-[min(82vw,300px)] flex-col overflow-y-auto border-l bg-white text-left shadow-2xl transition-transform duration-200 lg:hidden ${showMobileLanguageSidebar ? 'translate-x-0' : 'translate-x-full'}`}>
             <div className="flex items-center justify-between border-b border-slate-200 px-3 py-3"><strong className="text-[#082f55]">Languages</strong><button type="button" onClick={() => setShowMobileLanguageSidebar(false)} className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-lg text-slate-600" aria-label="Close language menu">×</button></div>
             <nav className="grid gap-1 p-2" aria-label="Choose a language">
-              {packageLoading && <p className="px-3 py-4 text-sm text-slate-500">Loading languages…</p>}
-              {!packageLoading && packageLanguages.length === 0 && <p className="px-3 py-4 text-sm text-slate-500">No languages are available for this learning path.</p>}
+              {packageLanguages.length === 0 && <p className="px-3 py-4 text-sm text-slate-500">No languages are available for this learning path.</p>}
               {packageLanguages.map(language => {
                 const selected = selectedPackageLanguage === language.id;
                 return <button type="button" key={language.id || language.name} onClick={() => selectStudentLanguage(language.id)} aria-pressed={selected} className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-bold ${selected ? 'bg-[#082f55] text-white' : 'bg-slate-100 text-[#082f55] hover:bg-blue-100'}`}>
@@ -1040,10 +987,9 @@ export default function LandingPage() {
             <div className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-3 lg:hidden"><strong className="text-[#082f55]">Learning menu</strong><button type="button" onClick={() => setShowMobileSidebar(false)} className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-lg text-slate-600" aria-label="Close lesson menu">×</button></div>
 
             <nav className="flex-1 overflow-y-auto py-2" aria-label="Lesson table of contents">
-              {enrollment && packageLoading && <p className="px-3 py-4 text-slate-500">Loading your languages…</p>}
               {enrollment && packageError && <p className="mx-3 my-3 rounded bg-red-50 px-3 py-2 text-red-700">{packageError}</p>}
-              {enrollment && !packageLoading && !packageError && packageLanguages.length === 0 && <p className="px-3 py-4 text-slate-500">{isAdmin && !previewId ? 'Choose an occupation, level and trade to preview its lessons.' : 'No languages have been added to your trade yet.'}</p>}
-              {enrollment && !packageLoading && packageLanguages.length > 0 && selectedLanguageChapters.length === 0 && <p className="px-3 py-4 text-slate-500">No chapters have been added to this language yet.</p>}
+              {enrollment && !packageError && packageLanguages.length === 0 && <p className="px-3 py-4 text-slate-500">{isAdmin && !previewId ? 'Choose an occupation, level and trade to preview its lessons.' : 'No languages have been added to your trade yet.'}</p>}
+              {enrollment && packageLanguages.length > 0 && selectedLanguageChapters.length === 0 && <p className="px-3 py-4 text-slate-500">No chapters have been added to this language yet.</p>}
               {enrollment && selectedLanguageChapters.map((chapter) => {
                 const publishedPages = packagePages[chapter.id] || [];
                 const hasHeadings = publishedPages.some(page => page.headings.length > 0);
@@ -1085,13 +1031,23 @@ export default function LandingPage() {
                   </div>
                 );
               })}
-              {!enrollment && <div>
-                <div className="bg-white p-0.5">
-                  {[['office', 'Microsoft Office'], ['coding', 'Programming & coding']].map(([category, label]) => <div key={category} className="mb-1 last:mb-0"><p className="px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em] text-slate-400">{label}</p><div className="grid gap-0.5">{ictLearningPaths.filter((course) => course.category === category).map((course) => <button type="button" key={course.id} onClick={() => { setSelectedLearningPath(course.id); setShowMobileSidebar(false); }} aria-pressed={selectedLearningPath === course.id} className="learning-track-button flex items-center gap-2 p-2 text-left">
-                    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[11px] font-black text-white ${course.color}`}>{course.badge}</span>
-                    <strong className="min-w-0 truncate text-xs">{course.name}</strong>
-                  </button>)}</div></div>)}
-                </div>
+              {!enrollment && <div className="bg-white p-0.5">
+                {[['office', 'Microsoft Office'], ['coding', 'Programming & coding']].map(([category, label]) => {
+                  const items = courses.filter(course => course.category === category);
+                  if (!items.length) return null;
+                  return <div key={category} className="mb-1 last:mb-0">
+                    <p className="px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em] text-slate-500">{label}</p>
+                    <div className="grid gap-0.5">
+                      {items.map(course => <button type="button" key={course.id}
+                        onClick={() => { setSelectedLearningPath(course.id); setShowMobileSidebar(false); }}
+                        aria-pressed={selectedLearningCourse?.id === course.id}
+                        className="learning-track-button flex min-w-0 items-center gap-2 p-2 text-left">
+                        <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[11px] font-black text-white ${course.color}`}>{course.badge}</span>
+                        <strong className="min-w-0 wrap-anywhere text-xs">{course.name}</strong>
+                      </button>)}
+                    </div>
+                  </div>;
+                })}
               </div>}
             </nav>
 
@@ -1115,9 +1071,22 @@ export default function LandingPage() {
                     <div className="mt-5 flex flex-wrap items-center gap-3"><button type="button" onClick={() => setShowEnrollment(true)} className="rounded-lg bg-[#ffd700] px-6 py-3 font-black text-[#082f55] hover:bg-[#f5ca00]">{enrollmentLabel}</button><span className="text-xs font-bold text-blue-100">Beginner-friendly · Learn by doing</span></div>
                   </div>
                   <div className="flex min-w-0 flex-col border-t border-blue-100 lg:border-t-0 lg:border-l bg-white p-5 sm:p-6">
-                    <div className="flex items-center gap-3 border-b border-slate-200 pb-4"><span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg font-black text-white ${selectedLearningCourse.color}`}>{selectedLearningCourse.badge}</span><div><p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-600">Selected learning path</p><h2 className="text-xl font-black text-[#082f55]">{selectedLearningCourse.name}</h2></div></div>
-                    <div className="mt-4 flex-1"><h3 className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">What you will learn</h3><ul className="mt-3 grid gap-0.5 text-sm font-bold text-slate-700">{selectedLearningCourse.topics.map((topic) => <li key={topic} className="flex items-start gap-2 rounded-md bg-blue-50/70 px-3 py-2"><span className="text-emerald-600">✓</span><span>{topic}</span></li>)}</ul></div>
-                    <div className="mt-4 flex items-end gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"><div className="min-w-0 flex-1"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">Practice project</p><p className="mt-1 text-sm font-bold leading-5 text-slate-700">{selectedLearningCourse.practice}</p></div><button type="button" onClick={() => setShowEnrollment(true)} className="shrink-0 rounded-lg bg-[#082f55] px-4 py-2.5 text-xs font-black text-white hover:bg-[#0b416f]">Start learning</button></div>
+                    {selectedLearningCourse ? <>
+                    <div className="flex items-center gap-3 border-b border-slate-200 pb-4"><span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg font-black text-white ${selectedLearningCourse.color}`}>{selectedLearningCourse.badge}</span><div><p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-600">Selected learning path</p><h2 className="wrap-anywhere text-xl font-black text-[#082f55]">{selectedLearningCourse.name}</h2></div></div>
+                    <div className="mt-4 flex-1"><h3 className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">What you will learn</h3><ul className="mt-3 grid gap-0.5 text-sm font-bold text-slate-700">{selectedLearningCourse.topics.map((topic, index) => <li key={index} className="flex items-start gap-2 rounded-md bg-blue-50/70 px-3 py-2"><span className="text-emerald-600">✓</span><span>{topic}</span></li>)}</ul></div>
+                    <div className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                      <div className="min-w-0 flex-1 basis-40">
+                        <p className="text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">{selectedLearningCourse.practice ? 'Practice project' : 'Course overview'}</p>
+                        <p className="mt-1 text-sm font-bold leading-5 text-slate-700">{selectedLearningCourse.practice ||
+                          `${selectedLearningCourse.chapter_count} published ${selectedLearningCourse.chapter_count === 1 ? 'chapter' : 'chapters'}`}</p>
+                      </div>
+                      <button type="button" onClick={() => setShowEnrollment(true)} className="shrink-0 rounded-lg bg-[#082f55] px-4 py-2.5 text-xs font-black text-white hover:bg-[#0b416f]">Start learning</button>
+                    </div>
+                    </> : guestCatalog && <div className="m-auto text-center text-sm text-slate-700">
+                      <p role="status">{guestCatalog.error || 'No courses have been published yet.'}</p>
+                      <button type="button" className="mt-3 rounded-lg bg-[#082f55] px-4 py-2 text-white"
+                        onClick={() => { setGuestCatalog(null); setPreviewAttempt(value => value + 1); }}>Retry</button>
+                    </div>}
                   </div>
                 </section>
               )}
@@ -1138,7 +1107,11 @@ export default function LandingPage() {
                   </nav>
                 </section>
               )}
-              {showEmptyLesson && <div role="status" className="text-center text-slate-600">Content not available</div>}
+              {showEmptyLesson && <div className="text-center text-slate-600">
+                <p role="status">{packageError || 'Content not available'}</p>
+                {packageError && <button type="button" className="mt-3 rounded-lg bg-[#082f55] px-4 py-2 text-white"
+                  onClick={() => { setLoadingChaptersFor(''); setCatalog(null); setCatalogAttempt(value => value + 1); }}>Retry</button>}
+              </div>}
               <div className="sample-lesson-document hidden">
               <p className={`text-[10px] font-black uppercase tracking-[0.16em] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                 Level {activeLevel.id} · {selectedCurriculumLanguage.name}
