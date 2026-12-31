@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import EnrollmentGate from '../components/EnrollmentGate';
 import { API_BASE_URL } from '../lib/api';
 
@@ -24,6 +24,16 @@ async function request(path, options = {}) {
 }
 
 export default function PricingPage() {
+  const cardRow = useRef(null);
+
+  function scrollCards(direction) {
+    const row = cardRow.current;
+    const card = row.firstElementChild;
+    if (!card) return;
+    const distance = card.getBoundingClientRect().width + parseFloat(getComputedStyle(row).columnGap);
+    row.scrollBy({ left: direction * distance, behavior: 'smooth' });
+  }
+
   const [plans, setPlans] = useState([]);
   const [packs, setPacks] = useState([]);
   const [account, setAccount] = useState(null);
@@ -161,42 +171,56 @@ export default function PricingPage() {
       <h1 className="mb-6 text-2xl font-black text-[#082f55] sm:text-3xl">AI assistance pricing</h1>
       {message && <p role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 font-bold text-emerald-800">{message}</p>}
       {error && <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 font-bold text-red-700">{error}</p>}
-      {packs.length > 0 && <section className="mb-9" aria-labelledby="pack-heading">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="pack-heading" className="text-xl font-black text-[#082f55]">One-time request packs</h2>
-          {account && <p className="text-sm font-bold text-[#155739]">{account.remaining_today} daily requests left · {account.extra_remaining ?? 0} extra requests left</p>}
+      {account && <p className="mb-4 text-sm font-bold text-[#155739]">{account.remaining_today} daily requests left · {account.extra_remaining ?? 0} extra requests left</p>}
+      {loading ? <p className="py-16 text-center font-bold text-slate-500">Loading plans…</p> : <>
+        <div className="mb-2 flex items-center justify-between gap-3 min-[1024px]:hidden">
+          <span className="text-sm text-slate-600">Compare options</span>
+          <div className="flex gap-2">
+            {[-1, 1].map(direction => <button key={direction} type="button" aria-label={direction < 0 ? 'Previous option' : 'Next option'}
+              onClick={() => scrollCards(direction)}
+              className="grid size-10 place-items-center rounded-full border border-slate-300 bg-white text-xl text-[#082f55] hover:bg-sky-50">
+              {direction < 0 ? '‹' : '›'}
+            </button>)}
+          </div>
         </div>
-        <p className="mt-2 text-sm leading-6 text-slate-600">Extra requests never expire. You use them only after your daily allowance runs out.</p>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {packs.map(pack => {
-            const pending = account?.pending_pack?.quantity === pack.quantity;
-            return <article key={pack.id} className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm sm:p-6">
-              <h3 className="text-lg font-bold text-[#0b71b9]">{pack.name}</h3>
-              <p className="mt-2 text-2xl font-black text-[#082f55]">{formatRwf.format(pack.price_rwf)} RWF</p>
-              <p className="mt-1 text-sm text-slate-500">{formatRwf.format(Math.ceil(pack.price_rwf * 1.03))} RWF including the 3% fee</p>
-              <button type="button" disabled={!!busyPlan || (!!account?.pending_pack && !pending)} onClick={() => choosePlan(pack)} className="mt-4 w-full rounded-xl bg-[#0b71b9] px-5 py-3 text-sm font-bold text-white hover:bg-[#082f55] disabled:opacity-50">
-                {pending ? 'Check payment' : `Buy ${pack.quantity} extra requests`}
+        <div ref={cardRow} role="region" aria-label="AI request packs and monthly plans" tabIndex={0}
+          className="grid snap-x snap-mandatory auto-cols-[min(82vw,280px)] grid-flow-col grid-rows-[repeat(7,auto)] gap-x-3 overflow-x-auto overscroll-x-contain pt-1 pb-4 min-[1024px]:grid-cols-5 xl:gap-x-5">
+          {[...packs, ...plans].map(plan => {
+            const pack = isPack(plan);
+            const current = !pack && account?.plan_id === plan.id;
+            const pending = pack ? account?.pending_pack?.quantity === plan.quantity : account?.pending_plan_id === plan.id;
+            const blocked = pack && account?.pending_pack && !pending;
+            const popular = plan.code === 'ai-pro';
+            const features = pack
+              ? ['Never expires', 'Used after your daily requests run out']
+              : ['Allowance resets daily', 'Active for one month'];
+            return <article key={plan.id} className={`row-span-7 grid min-w-0 snap-start grid-cols-1 grid-rows-subgrid rounded-2xl border bg-white px-3 py-5 shadow-sm xl:px-5 ${popular ? 'border-[#0b71b9] ring-1 ring-inset ring-[#0b71b9]' : 'border-slate-200'}`}>
+              <div className="flex min-h-6 items-center justify-between gap-1">
+                <span className={`rounded-full px-2 py-1 text-[12px] font-bold ${pack ? 'bg-emerald-50 text-emerald-800' : 'bg-sky-50 text-[#0b619b]'}`}>{pack ? 'One-time' : 'Monthly'}</span>
+                {popular && <span className="text-[12px] font-bold text-[#0b71b9]">Popular</span>}
+              </div>
+              <h2 className="mt-4 text-[16px] font-bold leading-snug text-[#082f55] xl:text-[18px]">{plan.name}</h2>
+              <p className="mt-2 flex items-baseline gap-1 text-[#082f55]">
+                <strong className="text-[26px] font-black tabular-nums xl:text-[30px]">{formatRwf.format(plan.price_rwf)}</strong>
+                <span className="text-[13px] font-bold text-slate-600">RWF</span>
+              </p>
+              <p className="mt-1 text-[12px] leading-5 text-slate-600">{formatRwf.format(Math.ceil(plan.price_rwf * 1.03))} RWF including the 3% fee</p>
+              <div className={`my-4 rounded-xl px-2 py-3 text-center ${pack ? 'bg-emerald-50 text-emerald-800' : 'bg-sky-50 text-[#0b619b]'}`}>
+                <strong className="block text-[30px] leading-tight">{pack ? plan.quantity : plan.daily_request_limit}</strong>
+                <span className="text-[13px] font-bold">{pack ? 'Extra requests' : 'Requests per day'}</span>
+              </div>
+              <ul className="mb-5 space-y-2 text-[14px] leading-5 text-slate-600">
+                {features.map(item => <li key={item} className="flex gap-2"><span aria-hidden="true" className="font-bold text-emerald-600">✓</span>{item}</li>)}
+              </ul>
+              <button type="button" disabled={current || !!busyPlan || !!blocked} onClick={() => choosePlan(plan)}
+                className={`min-h-12 w-full rounded-xl px-2 py-2 text-[14px] font-bold text-white disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-500 ${pack ? 'bg-[#08765e] hover:bg-[#065943]' : 'bg-[#082f55] hover:bg-[#0b71b9]'}`}>
+                {current ? 'Current plan' : pending ? (pack ? 'Check payment' : 'Complete payment') : pack ? `Buy ${plan.quantity} extra requests` : 'Select plan'}
               </button>
             </article>;
           })}
         </div>
-      </section>}
-      {!loading && <h2 className="mb-5 text-xl font-black text-[#082f55]">Monthly plans</h2>}
-      {loading ? <p className="py-16 text-center font-bold text-slate-500">Loading plans…</p> : <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {plans.map((plan, index) => {
-          const current = account?.plan_id === plan.id;
-          const pending = account?.pending_plan_id === plan.id;
-          return <article key={plan.id} className={`relative flex min-h-[430px] flex-col rounded-3xl border bg-white p-7 shadow-[0_18px_60px_rgba(8,47,85,0.10)] ${index === 2 ? 'border-2 border-[#0b71b9]' : 'border-slate-200'}`}>
-            {index === 2 && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#0b71b9] px-4 py-1 text-xs font-black uppercase tracking-wider text-white">Popular</span>}
-            <p className="text-sm font-black uppercase tracking-wider text-[#0b71b9]">{plan.name}</p>
-            <p className="mt-4 flex flex-wrap items-baseline gap-x-1"><strong className="text-3xl font-black text-[#082f55]">{formatRwf.format(plan.price_rwf)}</strong> <span className="text-sm font-bold text-slate-500">RWF/month</span></p>
-            <div className="my-6 rounded-2xl bg-sky-50 p-4 text-center"><strong className="block text-4xl font-black text-[#0b71b9]">{plan.daily_request_limit}</strong><span className="text-sm font-bold text-slate-600">AI requests every day</span></div>
-            <ul className="mb-7 flex-1 space-y-3 pl-0 text-sm font-semibold text-slate-600">{['Find the next code error', 'Explain why it is wrong', 'Show the smallest fix', 'Give a short relevant example'].map(item => <li key={item} className="flex gap-2"><span className="font-black text-emerald-600">✓</span><span>{item}</span></li>)}</ul>
-            <button type="button" disabled={current || busyPlan === plan.id} onClick={() => choosePlan(plan)} className="w-full rounded-xl bg-[#082f55] px-5 py-3.5 font-black text-white hover:bg-[#0b71b9] disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-500">{current ? 'Current plan' : pending ? 'Complete payment' : busyPlan === plan.id ? 'Opening…' : 'Select plan'}</button>
-          </article>;
-        })}
-      </div>}
-      <p className="mt-8 text-center text-sm text-slate-500">Plans activate automatically after your Mobile Money payment is confirmed.</p>
+        <p className="mt-3 text-center text-sm text-slate-600">Your purchase activates after Mobile Money confirmation.</p>
+      </>}
     </section>
     {showLogin && <EnrollmentGate initialMode="login" onEnrolled={afterLogin} onClose={() => { setShowLogin(false); setSelectedPlan(null); }} />}
     {showPayment && selectedPlan && <div className="fixed inset-0 z-[300] grid place-items-center overflow-y-auto bg-slate-950/70 p-4" role="dialog" aria-modal="true" aria-labelledby="payment-title">
