@@ -136,21 +136,9 @@ textarea {
 }
 
 #practice .practice-header {
-  border-color: #93c5fd !important;
-  background: #fff !important;
-  box-shadow: 0 3px 12px rgb(0 102 204 / 8%);
-}
-
-#practice .practice-header p,
-#practice .practice-header span,
-#practice .practice-header button {
-  color: #071d35 !important;
-}
-
-#practice .practice-header span[class*="rounded"],
-#practice .practice-header div[class*="rounded"] {
-  border-color: #bfdbfe !important;
-  background: transparent !important;
+  border-color: #dbe5f0;
+  background: #fff;
+  color: #071d35;
 }
 
 #practice .brand-logo {
@@ -158,70 +146,121 @@ textarea {
   box-shadow: 0 0 0 3px #0066cc, 0 3px 10px rgb(0 102 204 / 18%);
 }
 
-#practice .profile-meta-card,
-#practice .profile-card {
-  min-height: 44px;
-  border: 1px solid #bfdbfe !important;
-  border-radius: 12px !important;
-  background: #f8fbff !important;
-  box-shadow: 0 2px 8px rgb(15 65 115 / 8%);
+#practice .learner-toolbar {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(16px, 2.6vw, 48px);
+  padding-inline: clamp(6px, 1.6vw, 28px) 4px;
+  font-size: 14px;
+  line-height: 1.35;
 }
 
-#practice .profile-meta-card {
-  display: grid;
-  min-width: 118px;
-  align-content: center;
-  gap: 0;
-  padding: 3px 10px;
-  border-left: 4px solid #0066cc !important;
+#practice .learner-toolbar small {
+  color: #54677e;
+  font-size: 12px;
 }
 
-#practice .profile-meta-card > span:first-child,
-#practice .profile-card span {
-  color: #64748b !important;
+#practice .learner-field {
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 16%;
 }
 
-#practice .profile-meta-card strong,
-#practice .profile-card strong {
-  color: #071d35 !important;
+#practice .learner-field strong {
+  display: block;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
 }
 
-#practice .profile-meta-card.trade-card {
-  min-width: 190px;
-  border-left-color: #f2b705 !important;
+#practice .learner-progress {
+  flex: 1 1 260px;
+  max-width: 340px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-#practice .profile-meta-card.trade-card select {
+#practice .learner-progress b {
+  white-space: nowrap;
+  color: #087b50;
+  font-variant-numeric: tabular-nums;
+}
+
+#practice .learner-progress [role="alert"] { color: #b91c1c; }
+
+#practice .learner-path {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 330px;
+}
+
+#practice .learner-path select {
+  display: block;
   width: 100%;
   min-width: 0;
-  border: 0;
-  padding: 0 20px 0 0;
-  color: #071d35;
+  min-height: 30px;
+  padding-right: 6px;
+  border: none;
+  color: #124fba;
   background-color: transparent;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 18px;
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
-  outline: none;
+  text-overflow: ellipsis;
 }
 
-#practice .profile-meta-card.trade-card select:focus-visible {
-  border-radius: 4px;
-  box-shadow: 0 0 0 2px #93c5fd;
+#practice .learner-toolbar :is(select, button):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
 }
 
-#practice .profile-meta-card.progress-card {
-  border-left-color: #16a34a !important;
+#practice .learner-profile {
+  min-width: 0;
+  max-width: 22%;
+}
+
+#practice .learner-profile:only-child { margin-left: auto; max-width: 100%; }
+
+#practice .learner-profile-trigger {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  cursor: pointer;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+#practice .learner-profile-trigger:hover { color: #124fba; }
+#practice .learner-profile-trigger :is(img, [role="img"]) {
+  background: #eff6ff;
+  color: #2459a3;
+  outline: 1px solid #cfdef1;
+}
+
+@media (min-width: 768px) and (max-width: 1199px) {
+  #practice .learner-toolbar { gap: 14px; padding-inline: 10px; }
+  #practice .learner-toolbar, #practice .learner-path select { font-size: 13px; }
+  #practice .learner-path { min-width: 210px; }
+  #practice .learner-profile { max-width: 195px; }
+}
+
+@media (min-width: 768px) and (max-width: 900px) {
+  #practice .learner-toolbar { gap: 10px; }
+  #practice .learner-path select { font-size: 12px; }
+  #practice .learner-profile { max-width: 156px; }
 }
 
 #practice .progress-track {
   display: block;
   width: 100%;
   height: 3px;
-  margin-top: 1px;
+  margin-block: 5px 3px;
   overflow: hidden;
   border-radius: 999px;
-  background: #dcfce7 !important;
+  background: #dcefe6;
 }
 
 #practice .progress-track > span {
@@ -229,26 +268,6 @@ textarea {
   height: 100%;
   border-radius: inherit;
   background: #16a34a !important;
-}
-
-#practice .profile-card {
-  padding: 3px 8px 3px 12px;
-  border-color: #f2b705 !important;
-  background: #fffdf4 !important;
-}
-
-#practice .profile-card img {
-  border: 2px solid #0066cc !important;
-  box-shadow: 0 0 0 3px #dbeafe;
-}
-
-#practice .header-topic-strip strong {
-  color: #0066cc !important;
-}
-
-#practice .header-topic-strip span {
-  color: #082f55 !important;
-  background: #eff6ff !important;
 }
 
 @media (max-width: 767px) {
@@ -262,24 +281,19 @@ textarea {
     background: #fff !important;
   }
 
-  #practice .profile-meta {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    padding: 0;
+  #practice .learner-toolbar {
+    gap: 10px;
+    padding-inline: 6px;
   }
 
-  #practice .profile-meta-card,
-  #practice .profile-meta-card.trade-card,
-  #practice .profile-card {
-    min-width: 0;
+  #practice .learner-path { max-width: none; }
+  #practice .learner-path select {
+    min-height: 36px;
+    font-size: 12px;
+    padding: 0 4px;
   }
 
-  #practice .desktop-progress-card {
-    display: none !important;
-  }
+  #practice .learner-profile { flex-shrink: 0; }
 
   #practice .mobile-progress-wrap {
     width: max-content;
@@ -302,27 +316,6 @@ textarea {
     font-weight: 900;
   }
 
-  #practice .mobile-learning-path {
-    display: block;
-    min-width: 0;
-  }
-
-  #practice .mobile-learning-path select {
-    display: block;
-    width: 100%;
-    height: 34px;
-    min-width: 0;
-    overflow: hidden;
-    border: 1px solid #f2cf4a;
-    border-radius: 9px;
-    padding: 0 24px 0 8px;
-    color: #082f55;
-    background: #fffdf0;
-    font-size: 11px;
-    font-weight: 900;
-    text-overflow: ellipsis;
-  }
-
   #practice .mobile-progress-popover {
     position: absolute;
     top: calc(100% + 6px);
@@ -338,57 +331,6 @@ textarea {
     background: #fff;
     box-shadow: 0 12px 28px rgb(15 23 42 / 18%);
     font-size: 11px;
-  }
-
-  #practice .profile-meta-card.trade-card {
-    min-height: 34px;
-    padding: 3px 8px;
-    border-left-width: 1px !important;
-    border-radius: 9px !important;
-  }
-
-  #practice .desktop-learning-path-card {
-    display: none !important;
-  }
-
-  #practice .trade-card .learning-path-label {
-    display: none !important;
-  }
-
-  #practice .profile-meta-card.trade-card select {
-    height: 26px;
-    padding-right: 16px;
-    font-size: 11px;
-    line-height: 16px;
-  }
-
-  #practice .profile-meta-card.hidden {
-    display: none !important;
-  }
-
-  #practice .profile-meta > button:first-child {
-    grid-column: 1 / -1;
-  }
-
-  #practice .profile-card {
-    grid-column: auto;
-    min-height: 34px;
-    width: 34px;
-    justify-content: center;
-    padding: 0;
-    border: 0 !important;
-    background: transparent !important;
-    box-shadow: none;
-  }
-
-  #practice .profile-card > div:first-child {
-    display: none;
-  }
-
-  #practice .profile-card img,
-  #practice .profile-card [role="img"] {
-    width: 32px;
-    height: 32px;
   }
 
   #practice .language-sidebar button[aria-pressed="true"] {

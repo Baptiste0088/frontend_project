@@ -3,6 +3,22 @@ export function learningPathKey(path) {
   return [path.occupation_id || '', path.level_id || '', path.trade_id].join(':');
 }
 
+export function learningPathOptions(paths) {
+  const unique = new Map(paths.map(path => [learningPathKey(path), path]));
+  const labels = [...unique].map(([key, path]) => ({
+    key,
+    label: [path.occupation_name, path.level_name, path.trade_name].filter(Boolean).join(' · ') || path.trade_code || 'Learning path',
+    code: path.trade_code,
+  }));
+  return labels.map(option => {
+    const matches = labels.filter(item => item.label === option.label);
+    if (matches.length === 1) return option;
+    const suffix = option.code && matches.filter(item => item.code === option.code).length === 1
+      ? option.code : matches.indexOf(option) + 1;
+    return { ...option, label: `${option.label} (${suffix})` };
+  });
+}
+
 export function enrollmentLearningPaths(enrollment) {
   if (enrollment?.learning_paths?.length) return enrollment.learning_paths;
   const trades = enrollment?.trades?.length ? enrollment.trades

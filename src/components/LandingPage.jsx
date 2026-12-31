@@ -13,7 +13,7 @@ import { progressByLanguage } from '../lib/languageProgress';
 import { practiceSteps } from '../lib/practiceSteps';
 import { clearLearningSession, forgetPendingLesson, goToLearningLogin, lastLesson, learnerId, pendingLesson, rememberLesson } from '../lib/learningSession';
 import { resumeLesson } from '../lib/lessonResume';
-import { enrollmentLearningPaths, learningPathKey, preferredLearningPath } from '../lib/learningPaths';
+import { enrollmentLearningPaths, learningPathKey, learningPathOptions, preferredLearningPath } from '../lib/learningPaths';
 
 const prepareProfileImage = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -508,12 +508,14 @@ export default function LandingPage() {
   const enrolledLevel = activeEnrollmentPath?.level_name || enrollment?.level_name || 'Choose level';
   const enrolledTrade = [...new Set(learningPaths.map(path => path.trade_name).filter(Boolean))].join(', ') || 'Choose trade';
   const displayedProgress = progress?.total ? progress.percent : null;
+  const progressValue = displayedProgress === null ? '—' : `${displayedProgress}%`;
   const progressCounts = progress
     ? progress.total ? `${progress.completed} completed · ${progress.remaining} remaining` : 'No exercises yet'
     : null;
   const profileImage = profileImageUrl(profileUser?.profile_image || profileUser?.profileImage || profileUser?.avatar_url) || '';
   const selectedPackageLanguageRecord = packageLanguages.find(item => item.id === selectedPackageLanguage);
   const selectedLanguageName = selectedPackageLanguageRecord?.name || '';
+  const progressLabel = selectedLanguageName ? `${selectedLanguageName} progress` : 'Language progress';
   const selectedLanguageChapters = packageChapters[selectedPackageLanguage] || [];
   const publishedLessonPages = selectedLanguageChapters.flatMap((chapter) => packagePages[chapter.id] || []);
   const activePackagePage = Object.values(packagePages).flat().find((page) => page.id === selectedPackagePage);
@@ -742,6 +744,8 @@ export default function LandingPage() {
 
   const selectEnrollmentPath = (pathKey) => {
     const path = learningPaths.find(item => learningPathKey(item) === pathKey);
+    setShowMobileProgress(false);
+    setShowProfileMenu(false);
     setSelectedEnrollmentPath(pathKey);
     localStorage.setItem('gcaSelectedLearningPath', pathKey);
     if (path?.trade_id) localStorage.setItem('gcaSelectedTrade', path.trade_id);
@@ -896,53 +900,61 @@ export default function LandingPage() {
               {enrollment && <button type="button" onClick={() => { setShowMobileLanguageSidebar(true); setShowMobileSidebar(false); }} className="flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileLanguageSidebar} aria-controls="language-sidebar"><span aria-hidden="true">文</span><span className="max-w-20 truncate">{packageLanguages.find(item => item.id === selectedPackageLanguage)?.name || 'Languages'}</span></button>}
               <button type="button" onClick={() => { setShowMobileSidebar(true); setShowMobileLanguageSidebar(false); }} className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileSidebar} aria-controls="learning-sidebar"><span aria-hidden="true">☰</span> Lessons</button>
             </div>
-            <div className="profile-meta col-span-2 flex flex-wrap items-stretch gap-2 lg:justify-end">
-              {enrollment && <>
-              {!isAdmin && <div className="mobile-progress-wrap relative lg:hidden">
-                <button type="button" onClick={() => setShowMobileProgress(current => !current)} className="mobile-progress-control" aria-expanded={showMobileProgress} aria-label={`${selectedLanguageName || 'Language'} progress ${displayedProgress === null ? 'not available' : displayedProgress + '%'}`}><span aria-hidden="true">◔</span><strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong></button>
-                {showMobileProgress && <div className="mobile-progress-popover" role="status"><strong>{selectedLanguageName ? `${selectedLanguageName} progress` : 'Language progress'}</strong>
-                  {progressState?.error ? <small role="alert">{progressState.error}</small>
-                    : <span>{progressCounts ?? 'Choose a language'}</span>}
-                  <span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span>
-                </div>}
-              </div>}
-              <label className="mobile-learning-path lg:hidden">
-                <select aria-label="Choose level and learning path" value={activeEnrollmentPathKey} onChange={(event) => selectEnrollmentPath(event.target.value)}>
-                  {learningPaths.map(path => <option key={learningPathKey(path)} value={learningPathKey(path)}>{[path.level_name, path.trade_name].filter(Boolean).join(' · ')}</option>)}
-                </select>
-              </label>
-              {!isAdmin && <div className="profile-meta-card progress-card desktop-progress-card" aria-live="polite">
-                <span>{selectedLanguageName ? `${selectedLanguageName} progress` : 'Language progress'}</span>
-                <strong>{displayedProgress === null ? '—' : displayedProgress + '%'}</strong>
-                {progressCounts && <span>{progressCounts}</span>}
-                {progressState?.error && <small role="alert">{progressState.error}</small>}
-                <span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span>
-              </div>}
-              <div className="profile-meta-card hidden 2xl:block">
-                <span>Occupation</span>
-                <strong>{occupation}</strong>
-              </div>
-              <div className="profile-meta-card hidden xl:block">
-                <span>Level</span>
-                <strong>{enrolledLevel}</strong>
-              </div>
-              <label className="profile-meta-card trade-card desktop-learning-path-card">
-                <span className="learning-path-label">Learning path</span>
-                <select aria-label="Choose a learning path" value={activeEnrollmentPathKey} onChange={(event) => selectEnrollmentPath(event.target.value)}>
-                  {learningPaths.map((path) => <option key={learningPathKey(path)} value={learningPathKey(path)}>{[path.occupation_name, path.level_name, path.trade_name].filter(Boolean).join(' · ')}</option>)}
-                </select>
-              </label>
-              <div className="profile-card relative flex items-center gap-2">
-                <div className="min-w-0 text-right">
-                  <strong className="block max-w-40 truncate" title={fullName}>{fullName}</strong>
+            <div className="learner-toolbar col-span-2">
+              {!isAdmin && <>
+                <div className="mobile-progress-wrap relative md:hidden">
+                  <button type="button" className="mobile-progress-control" aria-expanded={showMobileProgress}
+                    aria-label={`${progressLabel} ${progressValue}`}
+                    onClick={() => { setShowProfileMenu(false); setShowMobileProgress(current => !current); }}>
+                    <span aria-hidden="true">◔</span><strong>{progressValue}</strong>
+                  </button>
+                  {showMobileProgress && <div className="mobile-progress-popover" role="status">
+                    <strong>{progressLabel}</strong>
+                    {progressState?.error ? <small role="alert">{progressState.error}</small>
+                      : <span>{progressCounts ?? 'Choose a language'}</span>}
+                    <span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span>
+                  </div>}
                 </div>
-                {enrollment ? <button type="button" onClick={() => setShowProfileMenu((current) => !current)} className="rounded-full" aria-expanded={showProfileMenu} aria-label="Open profile menu"><UserAvatar src={profileImage} alt={`${fullName} profile`} className="h-8 w-8 rounded-full object-cover" /></button> : <UserAvatar src={profileImage} alt={`${fullName} profile`} className="h-8 w-8 rounded-full object-cover" />}
-                {showProfileMenu && enrollment && <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-left shadow-xl">
+                <div className="learner-progress hidden md:block" aria-live="polite">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <strong title={progressLabel}>{progressLabel}</strong>
+                    <b>{progressValue}</b>
+                  </div>
+                  <span className="progress-track" aria-hidden="true"><span style={{ width: (displayedProgress || 0) + '%' }} /></span>
+                  {progressState?.error ? <small role="alert">{progressState.error}</small> : progressCounts && <small>{progressCounts}</small>}
+                </div>
+                <div className="learner-field hidden md:block">
+                  <small>Occupation</small>
+                  <strong title={occupation}>{occupation}</strong>
+                </div>
+                <div className="learner-field hidden md:block">
+                  <small>Level</small>
+                  <strong title={enrolledLevel}>{enrolledLevel}</strong>
+                </div>
+                <label className="learner-path">
+                  <small className="hidden md:block">Learning path</small>
+                  <select aria-label="Choose a learning path" value={activeEnrollmentPathKey}
+                    onChange={event => selectEnrollmentPath(event.target.value)}>
+                    {learningPathOptions(learningPaths).map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                  </select>
+                </label>
+              </>}
+              <div className="learner-profile relative">
+                <button type="button" className="learner-profile-trigger" aria-expanded={showProfileMenu}
+                  aria-label="Open profile menu" title={fullName}
+                  onClick={() => { setShowMobileProgress(false); setShowProfileMenu(current => !current); }}>
+                  <strong className="hidden md:block">{fullName}</strong>
+                  <UserAvatar src={profileImage} alt={`${fullName} profile`} className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                  <svg className="hidden shrink-0 md:block" width="15" height="15" viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="m5 8 5 5 5-5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
+                  </svg>
+                </button>
+                {showProfileMenu && <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-left shadow-xl">
+                  <strong className="block border-b border-slate-100 px-4 py-2 text-sm wrap-anywhere md:hidden">{fullName}</strong>
                   <button type="button" onClick={openAccount} className="block w-full px-4 py-2.5 text-left text-sm font-bold text-[#082f55] hover:bg-slate-100">My account</button>
-                  <button type="button" onClick={signOut} className="block w-full border-t border-slate-100 px-4 py-2.5 text-left text-sm font-bold text-red-600 hover:bg-red-50">Sign out</button>
+                  <button type="button" onClick={signOut} className="block w-full border-t border-slate-100 px-4 py-2.5 text-left text-sm font-bold text-red-600 hover:bg-slate-50">Sign out</button>
                 </div>}
               </div>
-              </>}
             </div>
           </div>
           {isAdmin && <CurriculumFilters preview={preview} />}
