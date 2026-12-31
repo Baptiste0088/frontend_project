@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import EnrollmentGate from '../components/EnrollmentGate';
+import pricingLogo from '../assets/pricing-logo.webp';
 import { API_BASE_URL } from '../lib/api';
 
 const formatRwf = new Intl.NumberFormat('en-RW');
@@ -157,9 +158,28 @@ export default function PricingPage() {
 
   async function afterLogin() {
     setShowLogin(false);
-    const current = await loadAccount().catch(() => null);
-    if (selectedPlan) await choosePlan(selectedPlan, current);
+    setLoading(true);
+    try {
+      const current = await loadAccount();
+      if (selectedPlan) await choosePlan(selectedPlan, current);
+    } catch (loadError) {
+      setError(loadError.message);
+    } finally {
+      setLoading(false);
+    }
   }
+
+  if (loading) return (
+    <main className="grid min-h-dvh place-items-center bg-white px-6">
+      <div role="status" className="flex flex-col items-center gap-4">
+        <img src={pricingLogo} alt="Global Coding Academy" width="180" height="180" />
+        <div aria-hidden="true" className="h-1 w-[180px] overflow-hidden rounded-full bg-sky-100">
+          <div className="h-full w-1/2 rounded-full bg-linear-to-r from-[#082f55] to-sky-500 motion-safe:animate-[pricing-sweep_1.1s_ease-in-out_infinite_alternate]" />
+        </div>
+        <span className="text-sm font-semibold text-[#082f55]">Loading plans…</span>
+      </div>
+    </main>
+  );
 
   return <main className="min-h-screen bg-[#f4f8fb] text-left text-slate-900">
     <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 sm:px-8">
@@ -170,7 +190,6 @@ export default function PricingPage() {
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
       {message && <p role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 font-bold text-emerald-800">{message}</p>}
       {error && <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 font-bold text-red-700">{error}</p>}
-      {loading ? <p className="py-16 text-center font-bold text-slate-500">Loading plans…</p> : <>
         <div className="mb-2 flex items-center justify-between gap-3 min-[1024px]:hidden">
           <span className="text-sm text-slate-600">Compare options</span>
           <div className="flex gap-2">
@@ -218,7 +237,6 @@ export default function PricingPage() {
           })}
         </div>
         <p className="mt-3 text-center text-sm text-slate-600">Your purchase activates after Mobile Money confirmation.</p>
-      </>}
     </section>
     {showLogin && <EnrollmentGate initialMode="login" onEnrolled={afterLogin} onClose={() => { setShowLogin(false); setSelectedPlan(null); }} />}
     {showPayment && selectedPlan && <div className="fixed inset-0 z-[300] grid place-items-center overflow-y-auto bg-slate-950/70 p-4" role="dialog" aria-modal="true" aria-labelledby="payment-title">
