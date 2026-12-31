@@ -372,6 +372,7 @@ function checkTask(task, info) {
   if (text.includes('background color')) return /background(?:-color)?\s*:/i.test(css);
   if (text.includes('text color')) return /(?:^|[;{])\s*color\s*:/i.test(css);
   if (text.includes('margin and padding')) return /margin(?:-[a-z]+)?\s*:/i.test(css) && /padding(?:-[a-z]+)?\s*:/i.test(css);
+  if (text.includes('image width and height')) return [...doc.images].some(image => Number(image.getAttribute('width')) > 0 && Number(image.getAttribute('height')) > 0);
   if (text.includes('width and height')) return /width\s*:/i.test(css) && /height\s*:/i.test(css);
   if (text.includes('font family and size')) return /font-family\s*:/i.test(css) && /font-size\s*:/i.test(css);
   if (text.includes('display flex')) return /display\s*:\s*flex/i.test(css);
@@ -466,7 +467,6 @@ function checkTask(task, info) {
   if (text.includes('fragment link to contact')) return links.some(link => /^#.+/.test(link.getAttribute('href')) && /contact/i.test(link.getAttribute('href') + link.textContent));
   if (text.includes('target section a matching id')) return links.some(link => { const href = link.getAttribute('href'); return href?.startsWith('#') && doc.getElementById(href.slice(1)); });
   if (text.includes('relative images folder path')) return [...doc.images].some(image => /^images\//i.test(image.getAttribute('src') || ''));
-  if (text.includes('image width and height')) return [...doc.images].some(image => Number(image.getAttribute('width')) > 0 && Number(image.getAttribute('height')) > 0);
   if (text.includes('meaningful alt text') || text.includes('useful alt text')) return [...doc.images].some(image => (image.getAttribute('alt') || '').trim().length > 3);
   if (text.includes('figure caption')) return exists('figure figcaption');
   if (text.includes('two-column timetable')) return exists('table') && [...doc.querySelectorAll('table tr')].some(row => row.children.length >= 2);

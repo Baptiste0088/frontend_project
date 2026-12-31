@@ -4,6 +4,15 @@ import { checkedWordFile } from '../lib/checkedWordFiles';
 import { rememberLesson } from '../lib/learningSession';
 import { getAssignments } from '../lib/wordAssignments';
 
+// Avoid allocating a large intermediate array for a saved layered document.
+function submissionBytes(encoded) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(encoded);
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 export default function PracticeEntry({ params, children }) {
   const [options, setOptions] = useState(null);
   const [selected, setSelected] = useState('');
@@ -49,7 +58,7 @@ function SavedPractice({ assignment, fileKey, children }) {
         if (controller.signal.aborted) return;
         rememberLesson(assignment.owner, assignment.languageId, assignment.pageId);
         if (draft) { setSaved({ ...draft.details, bytes: draftBytes, draft: true }); return; }
-        const bytes = submission && Uint8Array.from(atob(submission.work), char => char.charCodeAt(0));
+        const bytes = submission && submissionBytes(submission.work);
         setSaved(submission ? { ...submission.details, bytes } : null);
       }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
     return () => controller.abort();

@@ -13,6 +13,24 @@ before(async () => {
 });
 after(async () => { await server?.close(); });
 
+test('subject practice uses the assigned workspace and preserves the selected trade', async () => {
+  const { exercisesOnPage } = await server.ssrLoadModule('/src/lib/learning.js');
+  for (const editor of ['photopea', 'worksheet', 'wireframe', 'git', 'html']) {
+    const block = { type: 'practice', id: 'activity', instructions: 'Test', workspace: { editor } };
+    const activities = exercisesOnPage({ published_blocks: [block] }, 'Subject');
+    assert.equal(activities.length, 1);
+    const link = url(practiceLink(activities[0], 'subject', 'page', null, 'swd'));
+    assert.equal(link.pathname, editor === 'html' ? '/code-runner/' : '/compiler/');
+    assert.equal(link.searchParams.get('app'), editor);
+    assert.equal(link.searchParams.get('trade'), 'swd');
+    assert.equal(link.searchParams.get('block'), 'activity');
+    if (editor === 'html') assert.equal(activities[0].starter.code, '');
+  }
+  const pair = [{ type: 'code', language: 'nodejs' }, { type: 'practice', id: 'js' }];
+  assert.equal(exercisesOnPage({ published_blocks: pair }, 'Javascript')[0].app, 'code');
+  assert.equal(exercisesOnPage({ published_blocks: pair.slice(1) }, 'VUE.JS')[0].app, 'html');
+});
+
 const first = { occupation_id: 'rtb', level_id: '5', trade_id: 'first' };
 const added = { occupation_id: 'rtb', level_id: '4', trade_id: 'added' };
 const enrollment = { ...first, learning_paths: [first, added] };

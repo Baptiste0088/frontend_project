@@ -56,10 +56,12 @@ export function exercisesOnPage(page, languageName) {
       continue;
     }
     const starter = block.type === 'code' ? block : block.type === 'practice' && blocks[index - 1]?.type === 'code' ? blocks[index - 1] : null;
-    if (starter) {
+    if (block.workspace && block.workspace.editor !== 'html') {
+      activities.push({ ...block, app: block.workspace.editor });
+    } else if (starter) {
       activities.push({ ...block, app: 'code', starter, instructions: block.instructions || 'Run the program and inspect its result.' });
-    } else if (block.type === 'practice' && ['html', 'css', 'javascript', 'react', 'react.js', 'vue', 'vue.js'].includes(languageName?.trim().toLowerCase())) {
-      activities.push({ ...block, app: 'html', editorLanguage: languageName.trim(),
+    } else if (block.workspace?.editor === 'html' || (block.type === 'practice' && ['html', 'css', 'javascript', 'react', 'react.js', 'vue', 'vue.js'].includes(languageName?.trim().toLowerCase()))) {
+      activities.push({ ...block, app: 'html', editorLanguage: block.workspace ? 'HTML & CSS' : languageName.trim(),
         starter: { language: 'html', code: htmlPracticeStarter(block.instructions) } });
     } else if (block.type === 'practice' && languageName?.trim().toLowerCase() === 'java') {
       const markup = blocks.slice(0, index).filter(item => item.type === 'rich_text').map(item => item.content).join('');
@@ -79,23 +81,33 @@ export function practiceLink(block, language, page, preview, tradeId) {
   return (['code', 'practice', 'html'].includes(app) ? '/code-runner/?' : '/compiler/?') + params;
 }
 
-export async function finishPractice(assignment, work, details, onDraftSaved) {
-  if (assignment.preview) return;
+async function sendPractice(assignment, work, details, onDraftSaved, checkOnly) {
   const form = new FormData();
   form.append('work', work, 'exercise');
   form.append('details', JSON.stringify({ ...details, owner: assignment.owner }));
   const query = new URLSearchParams({ language_id: assignment.languageId });
+  if (checkOnly) query.set('check_only', 'true');
   if (assignment.publishedAt) query.set('published_at', assignment.publishedAt);
   const draftKey = interruptedWorkKey(assignment);
-  await learningRequest('pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +
+  const response = await learningRequest('pages/' + encodeURIComponent(assignment.pageId) + '/practices/' +
     encodeURIComponent(assignment.block.id) + '/submission?' + query, { method: 'PUT', body: form, assignment,
       saveInterruptedWork: async () => {
         try { await checkedWordFile(draftKey, { work, details }); }
         catch { throw new Error('Your session expired. Copy or download your work before signing in again on the home page.'); }
         onDraftSaved?.();
       } });
+  if (checkOnly) return response.checks;
   await checkedWordFile(draftKey, null).catch(() => {});
   try { localStorage.setItem('gcaPracticeUpdated', crypto.randomUUID()); } catch { /* Focus also refreshes progress. */ }
+}
+
+export function checkSubjectWork(assignment, work) {
+  return sendPractice(assignment, work, { lab: assignment.block.lab }, undefined, true);
+}
+
+export async function finishPractice(assignment, work, details, onDraftSaved) {
+  if (assignment.preview) return;
+  return sendPractice(assignment, work, details, onDraftSaved, false);
 }
 
 export function instructionList(block) {

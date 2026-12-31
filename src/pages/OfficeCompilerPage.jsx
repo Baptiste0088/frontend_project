@@ -10,6 +10,7 @@ import { checkedWordFile } from '../lib/checkedWordFiles';
 import { observeWordControls, validWordFilename } from '../lib/wordInterface';
 import { API_BASE_URL } from '../lib/api';
 import OfficePracticeGuide from './OfficePracticeGuide';
+import SubjectWorkspace from './SubjectWorkspace';
 import './office-practice.css';
 
 const runtime = '/compiler/runtime/9.3.0.133-24e34b4f401d86dfb31def637358e2fa/vendor';
@@ -47,7 +48,8 @@ export default function OfficeCompilerPage() {
     || exercises.find(item => item.app === params.get('app')) || exercises[0];
   if (params.has('record')) return <WordRecorder key={params.get('record')} id={params.get('record')} initial={initial} />;
   if (params.has('block') || (['word', 'excel', 'powerpoint'].includes(params.get('app')) && params.has('template'))) {
-    return <PracticeEntry key={params.toString()} params={params}>{(assignment, fileKey, saved) => (
+    return <PracticeEntry key={params.toString()} params={params}>{(assignment, fileKey, saved) => assignment?.block.workspace
+      ? <SubjectWorkspace key={fileKey} assignment={assignment} saved={saved} /> : (
       <OfficeWorkspace initial={exercises.find(item => item.id === assignment?.block.template) || initial}
         assignment={assignment} fileKey={fileKey} saved={saved} standaloneHint={assignment ? '' : 'Open a published practice from your lessons to submit your work.'} />
     )}</PracticeEntry>;

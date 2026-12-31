@@ -502,6 +502,17 @@ textarea {
   text-decoration: none;
 }
 
+#practice .language-percent {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #dcfce7;
+  color: #14532d;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
 #practice .practice-sidebar {
   border-color: #bfdbfe !important;
   background: #fff !important;
