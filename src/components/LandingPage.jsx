@@ -891,13 +891,7 @@ export default function LandingPage() {
       <main id="practice" className="flex min-h-svh w-full flex-col lg:h-svh">
         <section className={`practice-header shrink-0 border-b px-0 py-2 text-left lg:px-3 ${darkMode ? 'border-slate-700 bg-slate-950 text-white' : 'border-slate-300 bg-white text-slate-900'}`}>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 lg:flex lg:justify-between">
-            <div className="brand-block flex min-w-0 items-center gap-3">
-              <img src={logo} alt="Global Coding Academy logo" className="brand-logo h-11 w-11 shrink-0 rounded-full object-cover" />
-              <div className="brand-copy hidden min-w-0 lg:block">
-                <p className="brand-name">Global Coding Academy</p>
-                <p className="brand-slogan"><span aria-hidden="true" />Code Today. Build Tomorrow.</p>
-              </div>
-            </div>
+            <img src={logo} alt="Global Coding Academy logo" className="brand-logo ml-1 h-11 w-11 shrink-0 rounded-full object-cover lg:ml-0" />
             <div className="flex items-center justify-end gap-1.5 lg:hidden">
               {enrollment && <button type="button" onClick={() => { setShowMobileLanguageSidebar(true); setShowMobileSidebar(false); }} className="flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileLanguageSidebar} aria-controls="language-sidebar"><span aria-hidden="true">文</span><span className="max-w-20 truncate">{packageLanguages.find(item => item.id === selectedPackageLanguage)?.name || 'Languages'}</span></button>}
               <button type="button" onClick={() => { setShowMobileSidebar(true); setShowMobileLanguageSidebar(false); }} className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-xs font-black text-[#082f55]" aria-expanded={showMobileSidebar} aria-controls="learning-sidebar"><span aria-hidden="true">☰</span> Lessons</button>
@@ -1034,8 +1028,7 @@ export default function LandingPage() {
             </nav>
 
           </aside>
-          <article className={`lesson-content min-w-0 flex-1 bg-white text-left text-black lg:overflow-y-auto ${activePackagePage ? 'published-lesson' : 'p-4 sm:p-6'} ${showEmptyLesson ? 'grid place-items-center' : ''}`} aria-label="Lesson content">
-            <div>
+          <article className={`lesson-content min-w-0 flex-1 bg-white text-left text-black lg:overflow-y-auto ${activePackagePage ? 'published-lesson flex flex-col' : 'p-4 sm:p-6'} ${showEmptyLesson ? 'grid place-items-center' : ''}`} aria-label="Lesson content">
               {enrollment && activePackagePage && (
                 <section className="lesson-stage" ref={publishedPageRef}>
                   <div key={activePackagePage.id} className="lesson-paper" style={{ lineHeight: activePackagePage.published_line_spacing ?? activePackagePage.line_spacing ?? 1.5 }}>
@@ -1150,7 +1143,6 @@ export default function LandingPage() {
                 </button>
               </nav>
               </div>
-            </div>
           </article>
         </section>
       </main>

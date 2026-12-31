@@ -77,32 +77,30 @@ textarea {
 }
 
 .lesson-stage {
-  padding: 28px max(20px, calc((100% - 816px) / 2));
-  background: #e8edf3;
+  --lesson-inset: clamp(16px, 2vw, 32px);
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  width: 100%;
 }
 
 .lesson-paper {
+  flex: 1 0 auto;
   width: 100%;
-  max-width: 816px;
-  min-height: 1056px;
-  margin: 0 auto;
-  padding: 76px 84px;
+  padding: var(--lesson-inset);
   color: #172033;
-  background: #fff;
-  box-shadow: 0 3px 18px rgb(15 35 55 / 18%);
   font-family: Arial, sans-serif;
   font-size: 16px;
   overflow-wrap: anywhere;
 }
 
-.lesson-page-navigation { max-width: 816px; margin: 20px auto 0; }
+.lesson-page-navigation { padding: 0 var(--lesson-inset) var(--lesson-inset); }
 .lesson-page-navigation button { min-width: 0; overflow-wrap: anywhere; }
 
 .chapter-rich-text {
   min-height: 54px;
-  margin: 0 -24px 12px;
-  padding: 8px 24px;
-  border: 1px solid transparent;
+  margin-bottom: 12px;
+  padding-block: 8px;
   overflow-x: auto;
 }
 
@@ -128,13 +126,6 @@ textarea {
 .lesson-code { overflow: hidden; border: 1px solid #26384b; border-radius: 10px; color: #e6edf3; background: #101923; box-shadow: 0 5px 16px rgb(15 25 35 / 16%); }
 .lesson-code pre { overflow-x: auto; padding: 16px; font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 4; }
 .lesson-paper > iframe { margin: 22px 0; }
-
-@media (max-width: 760px) {
-  .lesson-stage { width: 100%; padding: 0; background: #fff; }
-  .lesson-paper { width: 100%; max-width: none; min-height: 720px; margin: 0; padding: 28px 16px; box-shadow: none; }
-  .lesson-page-navigation { width: 100%; margin-top: 12px; padding-inline: 8px; }
-  .chapter-rich-text { margin: 0 0 12px; padding: 8px 0; }
-}
 
 #practice .lesson-content .lesson-navigation button:not(:disabled) {
   color: #fff !important;
@@ -162,46 +153,9 @@ textarea {
   background: transparent !important;
 }
 
-#practice .brand-block {
-  padding-right: 18px;
-  border-right: 1px solid #dbeafe;
-}
-
 #practice .brand-logo {
   border: 2px solid #fff;
   box-shadow: 0 0 0 3px #0066cc, 0 3px 10px rgb(0 102 204 / 18%);
-}
-
-#practice .brand-copy {
-  padding-left: 10px;
-  border-left: 3px solid #f2b705;
-}
-
-#practice .brand-name {
-  color: #0066cc !important;
-  font-weight: 700 !important;
-  white-space: nowrap;
-}
-
-#practice .brand-slogan {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #475569 !important;
-  white-space: nowrap;
-}
-
-#practice .brand-slogan > span {
-  width: 14px;
-  height: 3px;
-  border-radius: 999px;
-  background: #f2b705 !important;
-}
-
-@media (max-width: 1023px) {
-  #practice .brand-block {
-    border-right: 0;
-  }
 }
 
 #practice .profile-meta-card,
